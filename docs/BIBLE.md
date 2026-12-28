@@ -5830,6 +5830,45 @@ The UI is the entire experience for the user. The simulation can be brilliant bu
 > 142 engine assertions + e2e 16 + scroll-lock check. Ships to all
 > three lanes.
 
+> **v2.18.6 release hardening.** Import checks the live October bracket
+> against the engine's two phases, six seeds per league, eleven series,
+> scheduled games and advancement rules. Future slots can stay empty.
+> A completed bracket needs the winning World Series team. Inbox, news,
+> pending roster decisions and FA records are checked individually.
+> Each in-season club needs nine distinct rostered players, pitching
+> and a usable lineup. Emergency hitters can come from the farm.
+> Winter rosters can still rebuild before spring.
+>
+> Import stops on a storage read or decode failure. IndexedDB commits
+> the backup and replacement together. Native imports copy the original
+> bytes before replacement and attempt rollback on write failure.
+> Autosaves are blocked during replacement and startup. A failed migration or
+> initial render offers **Restore Previous Save** when a backup exists.
+> The Menu provides the same action.
+>
+> User FA bids reserve the salary that would go on the contract. The
+> stored total is rounded to tenths of a million, then annual salary is
+> rounded to tenths with a $0.74M floor. The 105% limit applies when
+> offering and again before each potential signing. A withdrawn offer's
+> payroll letter quotes that salary. See tests/hostile/REPORT.md round 3
+> for reproduction and verification.
+
+> **v2.18.7 save safety.** New Game waits for storage discovery. A failed
+> lookup offers Retry. The game generates and checks the new league before
+> writing it. Only a confirmed empty main slot permits legacy migration.
+> An import also protects a save that exists only in localStorage.
+>
+> Browser writes check and advance a revision inside the same IndexedDB
+> transaction. The revision survives reset and stays out of exported files.
+> If another tab has saved, export the stale tab's progress before reloading.
+> Native writes run in order. Replacement and reset wait for pending writes.
+>
+> Imports check game dates and participants, team records and unique
+> ownership across active, farm and IL slots. A closer alone cannot start
+> without a rotation assignment. Open market listings require available
+> free agents. A closed winter board can record a player since signed to
+> a summer minor-league deal. See round 4 of tests/hostile/REPORT.md.
+
 ### 20.2 Global Navigation
 
 A bottom navigation bar is present on every screen (mobile-standard pattern). Six tabs, in display order (0.43.0):

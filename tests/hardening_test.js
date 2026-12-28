@@ -65,6 +65,76 @@ const user = league.teams[0], rival = league.teams[1];
     FA.addMarketEntry(state, p);
   }
   state.meta.offseasonPhase = 'freeAgency';
+  // A stale or damaged market must never sell a player from another club.
+  {
+    const s = JSON.parse(JSON.stringify(state));
+    const p = s.players[s.league.teams[1].roster[0]];
+    const e = FA.addMarketEntry(s, p);
+    Object.assign(e, { tier: 1, askTotal: 1, askAAV: 1, askYears: 1 });
+    s.league.teams[0].payrollBase = 500;
+    check(!!FA.makeUserOffer(s, p.id, 1, 5), 'cannot bid on a rostered market entry');
+    s.faMarket.userOffers = [{ playerId: p.id, years: 1, total: 100 }];
+    const owners = () => s.league.teams.filter(t => t.roster.includes(p.id) || t.minors.includes(p.id));
+    const owner = p.teamId;
+    FA.resolveRound(s);
+    check(owners().length === 1 && p.teamId === owner && !e.signedTeamId, 'resolution rechecks player availability');
+  }
+  // Isolate payroll from roster trims, rival budgets and valuation noise.
+  function bidding(payroll) {
+    const s = JSON.parse(JSON.stringify(state));
+    const [club, ...others] = s.league.teams;
+    for (const other of others) other.payrollBase = 0;
+    club.payrollBase = 99;
+    club.roster = [];
+    club.il = [];
+    club.tradeCash = { out: payroll };
+    for (const e of s.faMarket.entries) Object.assign(e, { tier: 1, askYears: 1, askTotal: 0.74, askAAV: 0.74 });
+    const offer = (i, years = 2, total = 15.1) => FA.makeUserOffer(s, pool[i].id, years, total);
+    return { s, club, offer };
+  }
+  {
+    const { s, offer } = bidding(96.4);
+    check(!!offer(0) && !s.faMarket.userOffers.length, '96.4 + rounded 7.6 exceeds 103.95');
+    check(!!offer(0, 2, 15.06), 'normalize to stored 15.1 before checking');
+  }
+  {
+    const { s, club, offer } = bidding(96.3);
+    check(!offer(0) && FA.resolveRound(s).length === 1 &&
+      s.players[pool[0].id].contract.annualSalary === 7.6 && FA.computePayroll(club, s.players) === 103.9,
+      '96.3 + rounded 7.6 fits and signs');
+  }
+  {
+    const { s, club, offer } = bidding(96.3);
+    const placed = !offer(0);
+    club.tradeCash.out = 96.4;
+    check(placed && !FA.resolveRound(s).length && s.faMarket.withdrawn[0].playerId === pool[0].id,
+      'rounded stale bid withdrawn at resolution');
+  }
+  {
+    const { offer } = bidding(88);
+    check(!offer(0) && !offer(1) && !!offer(2, 1, 0.8), 'two standing offers reserve 15.2');
+  }
+  {
+    const { s, club, offer } = bidding(88.7);
+    const placed = !offer(0) && !offer(1);
+    club.tradeCash.out = 88.8;
+    check(placed && FA.resolveRound(s).length === 1 && s.faMarket.withdrawn.length === 1 &&
+      FA.computePayroll(club, s.players) === 96.4, 'second signing sees updated books');
+  }
+  {
+    const { s, club, offer } = bidding(97.4);
+    club.payrollBase = 100;
+    check(!offer(0) && FA.resolveRound(s).length === 1, 'exact cap signs');
+    club.tradeCash.out = 50.1;
+    club.roster = [];
+    check(!offer(1, 1, 32.2) && !offer(2, 1, 22.7) && FA.resolveRound(s).length === 2,
+      '50.1 + 32.2 + 22.7 is exactly 105 despite floating point');
+  }
+  {
+    const { s, offer } = bidding(0);
+    check(!offer(0, 1, 0.74) && FA.resolveRound(s).length === 1 &&
+      s.players[pool[0].id].contract.annualSalary === 0.74, 'league minimum survives offer normalization');
+  }
   const bad = [[0, 10], [99, 100], [2.5, 10], [1, Infinity], [1, NaN], [1, -5], [3, 1]];
   const refused = bad.filter(([y, t]) => FA.makeUserOffer(state, pool[0].id, y, t) !== null).length;
   check(refused === bad.length, `garbage FA offers refused (${refused}/${bad.length}: years 0/99/2.5, Infinity/NaN/negative, sub-minimum)`);
@@ -202,11 +272,14 @@ const user = league.teams[0], rival = league.teams[1];
   } else {
     check(true, '(no Rule 5 pick landed this run — door covered by the soak)');
   }
-  const inj = players[rival.roster[1]];
+  // Exercise the actual waiver handoff in isolation. A claimant cannot
+  // take an injured player who still occupies a rival's active slot.
+  const claimState = JSON.parse(JSON.stringify(state));
+  const inj = claimState.players[rival.roster.find(id => !players[id].rule5)];
   inj.ilStatus = { daysRemaining: 30 };
-  inj.formerTeamId = rival.id;
-  const claimant = league.teams[3];
-  W.BBGM_WAIVERS.awardClaim(state, claimant, inj);
+  W.BBGM_WAIVERS.place(claimState, claimState.league.teams[1], inj);
+  const claimant = claimState.league.teams[3];
+  W.BBGM_WAIVERS.awardClaim(claimState, claimant, inj);
   check((claimant.il || []).includes(inj.id) && !claimant.roster.includes(inj.id) && inj.rosterStatus === 'IL',
     'an injured waiver claim joins the IL, not the 26-man');
   delete inj.ilStatus;

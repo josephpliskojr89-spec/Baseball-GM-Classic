@@ -22,6 +22,7 @@ try { ({ chromium } = require('playwright')); } catch (e) {
 }
 
 function findChrome() {
+  if (process.env.CHROME_BIN) return process.env.CHROME_BIN;
   const base = process.env.PLAYWRIGHT_BROWSERS_PATH || '/opt/pw-browsers';
   for (const d of fs.readdirSync(base)) {
     if (!d.startsWith('chromium')) continue;
@@ -48,7 +49,7 @@ let pass = 0, fail = 0;
 const check = (ok, label) => { console.log((ok ? '✓ ' : '✗ ') + label); ok ? pass++ : fail++; };
 
 (async () => {
-  await new Promise((r) => server.listen(0, r));
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
   const browser = await chromium.launch({ executablePath: findChrome() });
   const page = await browser.newPage();
@@ -194,6 +195,8 @@ const check = (ok, label) => { console.log((ok ? '✓ ' : '✗ ') + label); ok ?
   check((await page.textContent('.modal')).includes('Inbox'), 'inbox opens');
   await page.evaluate(() => window.BBGM_UI.closeModal());
 
+  await require('./browser_recovery')(page, check);
+  await require('./browser_storage')(browser, page.url(), check);
   check(pageErrors.length === 0, pageErrors.length ? `PAGE ERRORS: ${pageErrors[0]}` : 'no page errors');
 
   await browser.close();

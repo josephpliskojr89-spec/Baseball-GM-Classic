@@ -24,6 +24,9 @@ window.BBGM_STATE = (function () {
   let state = null;
   let saveTimer = null;
   let saveBlocked = false;
+  let changedWhileBlocked = false;
+  let replacingSave = false;
+  let writeTail = Promise.resolve();
   let saveErrorHandler = null;
   const subscribers = new Set();
 
@@ -51,42 +54,50 @@ window.BBGM_STATE = (function () {
     return dbPromise;
   }
 
-  function idbPut(value, key = SAVE_KEY) {
-    return openDB().then((db) => new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, 'readwrite');
-      tx.objectStore(STORE).put(value, key);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error || new Error('IndexedDB write failed'));
-      tx.onabort = () => reject(tx.error || new Error('IndexedDB write aborted'));
-    }));
+  // The revision lives outside exported data. Keep it across deletion so
+  // an older tab cannot recreate a game that has since been erased.
+  let revision = null;
+  function conflict() {
+    const e = new Error('Another tab changed this save. Export this tab’s progress before reloading.');
+    e.name = 'SaveConflict';
+    return e;
   }
 
-  function idbGet(key = SAVE_KEY) {
-    return openDB().then((db) => new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, 'readonly');
-      const req = tx.objectStore(STORE).get(key);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => reject(req.error || new Error('IndexedDB read failed'));
-    }));
-  }
-
-  function idbHasKey(key = SAVE_KEY) {
-    return openDB().then((db) => new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, 'readonly');
-      const req = tx.objectStore(STORE).getKey(key);
-      req.onsuccess = () => resolve(req.result !== undefined);
-      req.onerror = () => reject(req.error || new Error('IndexedDB read failed'));
-    }));
-  }
-
-  function idbDelete(key = SAVE_KEY) {
-    return openDB().then((db) => new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, 'readwrite');
-      tx.objectStore(STORE).delete(key);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error || new Error('IndexedDB delete failed'));
-      tx.onabort = () => reject(tx.error || new Error('IndexedDB delete aborted'));
-    }));
+  // The check and mutation must use ONE transaction. Never adopt another
+  // writer's revision on a presence check while a game is already open.
+  async function idbSlot(key, { read = false, write = null } = {}) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, write ? 'readwrite' : 'readonly');
+      const store = tx.objectStore(STORE);
+      let result, stamp, failure;
+      tx.onabort = () => reject(failure || tx.error || new Error('IndexedDB transaction aborted'));
+      tx.oncomplete = () => {
+        if (key === SAVE_KEY && (write || read || !state)) revision = stamp;
+        resolve(result);
+      };
+      const presence = store.getKey(key);
+      const data = read && store.get(key);
+      const version = store.get('revision');
+      version.onsuccess = () => {
+        try {
+          const exists = presence.result !== undefined;
+          stamp = version.result ?? 0;
+          if (!Number.isSafeInteger(stamp) || stamp < 0) throw new Error('Invalid save revision');
+          if (read && exists && !isObject(data.result)) throw new Error('Unreadable IndexedDB save');
+          result = read ? (exists ? data.result : null) : exists;
+          if (write) {
+            if (revision === null ? exists || stamp !== 0 : stamp !== revision) throw conflict();
+            write(store, result);
+            store.put(++stamp, 'revision');
+          }
+        } catch (e) {
+          failure = e;
+          // A failed request may have already aborted the transaction.
+          try { tx.abort(); } catch (err) { if (err.name !== 'InvalidStateError') reject(err); }
+        }
+      };
+    });
   }
 
   // ---- Native shell storage (§24 stage 1) ---------------------------------
@@ -101,7 +112,9 @@ window.BBGM_STATE = (function () {
   function nativeFS() {
     const cap = window.Capacitor;
     if (!cap || !cap.isNativePlatform || !cap.isNativePlatform()) return null;
-    return (cap.Plugins && cap.Plugins.Filesystem) || null;
+    const fs = cap.Plugins && cap.Plugins.Filesystem;
+    if (!fs) throw new Error('Native storage is unavailable');
+    return fs;
   }
 
   // Native saves are gzip-compressed (v2.18.0): a 25-year dynasty's JSON
@@ -115,9 +128,8 @@ window.BBGM_STATE = (function () {
     try {
       const cs = new CompressionStream('gzip');
       const writer = cs.writable.getWriter();
-      writer.write(new TextEncoder().encode(text));
-      writer.close();
-      return new Response(cs.readable).arrayBuffer().then((buf) => {
+      const bytesOut = new Response(cs.readable).arrayBuffer();
+      return Promise.all([bytesOut, writer.write(new TextEncoder().encode(text)), writer.close()]).then(([buf]) => {
         const bytes = new Uint8Array(buf);
         let bin = '';
         for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
@@ -132,9 +144,8 @@ window.BBGM_STATE = (function () {
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     const ds = new DecompressionStream('gzip');
     const writer = ds.writable.getWriter();
-    writer.write(bytes);
-    writer.close();
-    return new Response(ds.readable).text();
+    const text = new Response(ds.readable).text();
+    return Promise.all([text, writer.write(bytes), writer.close()]).then(([decoded]) => decoded);
   }
 
   function isGzipBase64(s) {
@@ -142,51 +153,140 @@ window.BBGM_STATE = (function () {
     return typeof s === 'string' && s.startsWith('H4sI');
   }
 
-  function storePut(value, slot = 'main') {
+  function storePut(value) {
     const fs = nativeFS();
-    if (!fs) return idbPut(value, slot === 'backup' ? BACKUP_KEY : SAVE_KEY);
-    const json = JSON.stringify(value);
-    return gzipText(json).then((b64) => fs.writeFile({
-      path: slot === 'backup' ? BACKUP_FILE : SAVE_FILE, directory: 'DATA', encoding: 'utf8',
-      data: b64 || json,
+    if (!fs) return idbSlot(SAVE_KEY, { write: store => store.put(value, SAVE_KEY) });
+    const json = typeof value === 'string' ? value : JSON.stringify(value);
+    return gzipText(json).then(b64 => fs.writeFile({
+      path: SAVE_FILE, directory: 'DATA', encoding: 'utf8', data: b64 || json,
     }));
   }
 
-  function storeGet(slot = 'main') {
-    const fs = nativeFS();
-    if (!fs) return idbGet(slot === 'backup' ? BACKUP_KEY : SAVE_KEY);
-    return fs.readFile({ path: slot === 'backup' ? BACKUP_FILE : SAVE_FILE, directory: 'DATA', encoding: 'utf8' })
-      .then((res) => {
-        const raw = res && res.data;
-        if (!raw) return null;
-        const parse = (text) => {
-          try { return JSON.parse(text); }
-          catch (e) { throw new Error('Native save file is corrupted: ' + e.message); }
-        };
-        if (isGzipBase64(raw)) return gunzipBase64(raw).then(parse);
-        return parse(raw);
-      })
-      .catch((e) => {
-        // A missing file is "no save yet", not an error.
-        if (String(e && e.message).toLowerCase().includes('does not exist') ||
-            String(e && e.message).toLowerCase().includes('no such file')) return null;
-        throw e;
-      });
+  function missingFile(e) {
+    return e && (e.code === 'ENOENT' || /does not exist|no such file/i.test(e.message));
   }
 
-  function storeHasKey(slot = 'main') {
-    const fs = nativeFS();
-    if (!fs) return idbHasKey(slot === 'backup' ? BACKUP_KEY : SAVE_KEY);
-    return fs.stat({ path: slot === 'backup' ? BACKUP_FILE : SAVE_FILE, directory: 'DATA' })
-      .then(() => true)
-      .catch(() => false);
+  async function nativeRead(fs, path) {
+    let result;
+    try {
+      result = await fs.readFile({ path, directory: 'DATA', encoding: 'utf8' });
+    } catch (e) {
+      // Only Filesystem errors can signal absence. Never interpret a
+      // decompressor or JSON parser message as a missing file.
+      if (missingFile(e)) return null;
+      throw e;
+    }
+    if (!result || typeof result.data !== 'string') throw new Error('Unreadable native save file');
+    return result.data;
   }
 
-  function storeDelete(slot = 'main') {
+  async function decodeNative(raw) {
+    const text = isGzipBase64(raw) ? await gunzipBase64(raw) : raw;
+    let saved;
+    try { saved = JSON.parse(text); }
+    catch (e) { throw new Error('Native save file is corrupted: ' + e.message); }
+    if (!isObject(saved)) throw new Error('Unreadable native save');
+    return saved;
+  }
+
+  async function storeGet(slot = 'main') {
     const fs = nativeFS();
-    if (!fs) return idbDelete(slot === 'backup' ? BACKUP_KEY : SAVE_KEY);
-    return fs.deleteFile({ path: slot === 'backup' ? BACKUP_FILE : SAVE_FILE, directory: 'DATA' })
-      .catch(() => {}); // deleting a save that isn't there is a no-op
+    if (!fs) return idbSlot(slot === 'backup' ? BACKUP_KEY : SAVE_KEY, { read: true });
+    const raw = await nativeRead(fs, slot === 'backup' ? BACKUP_FILE : SAVE_FILE);
+    return raw === null ? null : decodeNative(raw);
+  }
+
+  function importError(step, e) {
+    return new Error(`Could not ${step} your current save (${e.message || e}) — import aborted.`);
+  }
+
+  // Keep the read, backup and replacement in one transaction. An abort
+  // (including after a successful request) rolls back BOTH keys.
+  async function importIndexedDB(obj) {
+    let step = 'read';
+    try {
+      await idbSlot(SAVE_KEY, { read: true, write(store, current) {
+        if (current === null) current = readLegacySave();
+        if (current !== null) {
+          step = 'back up';
+          store.put(current, BACKUP_KEY);
+        }
+        step = 'replace';
+        store.put(obj, SAVE_KEY);
+      } });
+    } catch (e) { throw importError(step, e); }
+  }
+
+  async function restoreBytes(fs, path, data) {
+    if (await nativeRead(fs, path) === data) return;
+    if (data === null) await fs.deleteFile({ path, directory: 'DATA' });
+    else await fs.writeFile({ path, directory: 'DATA', encoding: 'utf8', data });
+  }
+
+  // New Game, legacy promotion and restore do not rotate the import backup.
+  // A rejected native write may already have truncated the old main.
+  async function replaceMain(value) {
+    const fs = nativeFS();
+    if (!fs) return storePut(value);
+    const prior = await nativeRead(fs, SAVE_FILE);
+    try { await storePut(value); }
+    catch (e) {
+      try { await restoreBytes(fs, SAVE_FILE, prior); }
+      catch (err) { throw new Error(`Save failed (${e.message}). Recovery failed: ${err.message}`); }
+      throw e;
+    }
+  }
+
+  async function persistImport(obj) {
+    const fs = nativeFS();
+    if (!fs) return importIndexedDB(obj);
+    let current, backup, previous;
+    try {
+      current = await nativeRead(fs, SAVE_FILE);
+      backup = current ?? legacyBytes();
+      if (backup !== null) {
+        await decodeNative(backup);
+        previous = await nativeRead(fs, BACKUP_FILE);
+      }
+    } catch (e) { throw importError('read', e); }
+
+    // Copy exact bytes (including uncompressed legacy saves). A rejected
+    // native write may already have truncated its destination.
+    const write = (path, data) => fs.writeFile({ path, directory: 'DATA', encoding: 'utf8', data });
+    let replacing = false;
+    try {
+      if (backup !== null) await write(BACKUP_FILE, backup);
+      replacing = true;
+      await storePut(obj);
+    } catch (e) {
+      try {
+        // Keep the recovery copy until the original main is safe.
+        if (replacing) await restoreBytes(fs, SAVE_FILE, current);
+        if (backup !== null) await restoreBytes(fs, BACKUP_FILE, previous);
+      } catch (err) {
+        throw new Error(`Import aborted (${e.message}). Could not restore storage: ${err.message}`);
+      }
+      throw importError(replacing ? 'replace' : 'back up', e);
+    }
+  }
+
+  async function storeHasKey(slot = 'main') {
+    const fs = nativeFS();
+    if (!fs) return idbSlot(slot === 'backup' ? BACKUP_KEY : SAVE_KEY);
+    try {
+      await fs.stat({ path: slot === 'backup' ? BACKUP_FILE : SAVE_FILE, directory: 'DATA' });
+      return true;
+    } catch (e) {
+      if (missingFile(e)) return false;
+      throw e;
+    }
+  }
+
+  async function storeDelete() {
+    const fs = nativeFS();
+    if (!fs) return idbSlot(SAVE_KEY, { write: store => store.delete(SAVE_KEY) });
+    try { await fs.deleteFile({ path: SAVE_FILE, directory: 'DATA' }); }
+    catch (e) { if (!missingFile(e)) throw e; }
   }
 
   // ---- Pre-import backup slot (v2.18.5, hostile QA round 2) --------------
@@ -199,26 +299,44 @@ window.BBGM_STATE = (function () {
     return storeHasKey('backup').catch(() => false);
   }
 
+  // A pagehide or debounce during replacement must not queue a write
+  // of the outgoing live object behind the new main save.
+  async function replaceSave(persist) {
+    if (replacingSave) throw new Error('A save replacement is already in progress.');
+    replacingSave = true;
+    try {
+      await writeTail;
+      state = await persist();
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      notify();
+      return state;
+    } finally {
+      replacingSave = false;
+    }
+  }
+
   function restoreBackup() {
-    return storeGet('backup').then((saved) => {
+    return replaceSave(async () => {
+      const saved = await storeGet('backup');
       if (!saved) throw new Error('No pre-import backup is stored.');
       const structural = structuralSaveError(saved);
       if (structural) throw new Error(`The backup itself is unreadable (${structural}).`);
-      return storePut(saved).then(() => {
-        state = saved;
-        notify();
-        return saved;
-      });
+      await replaceMain(saved);
+      return saved;
     });
   }
 
+  function legacyBytes() {
+    return typeof localStorage === 'undefined' ? null : localStorage.getItem(LEGACY_STORAGE_KEY);
+  }
+
   function readLegacySave() {
-    try {
-      const raw = localStorage.getItem(LEGACY_STORAGE_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch (e) {
-      return null;
-    }
+    const raw = legacyBytes();
+    if (raw === null) return null;
+    const legacy = JSON.parse(raw);
+    if (!isObject(legacy)) throw new Error('Unreadable legacy save');
+    return legacy;
   }
 
   function clearLegacySave() {
@@ -232,16 +350,16 @@ window.BBGM_STATE = (function () {
 
   function set(s) {
     state = s;
+    if (saveBlocked) changedWhileBlocked = true;
     notify();
     queueSave();
   }
 
   function reset() {
-    state = null;
-    clearLegacySave();
-    notify();
-    return storeDelete().catch((e) => {
-      console.error('Reset: failed to delete save:', e);
+    return replaceSave(async () => {
+      await storeDelete();
+      clearLegacySave();
+      return null;
     });
   }
 
@@ -262,9 +380,11 @@ window.BBGM_STATE = (function () {
     saveTimer = setTimeout(saveNow, 400);
   }
 
-  function setSaveBlocked(b) {
+  function setSaveBlocked(b, { onlyIfChanged = false } = {}) {
     saveBlocked = b;
-    if (!b) queueSave();
+    if (b) changedWhileBlocked = false;
+    // A read-only Continue must not invalidate another tab's revision.
+    else if (!onlyIfChanged || changedWhileBlocked) queueSave();
   }
 
   // Register a handler invoked whenever a persistence write fails.
@@ -273,48 +393,58 @@ window.BBGM_STATE = (function () {
   }
 
   function saveNow() {
-    if (!state) return Promise.resolve();
-    return storePut(state).catch((e) => {
-      console.error('Save failed:', e);
-      if (saveErrorHandler) {
-        try { saveErrorHandler(e); } catch (err) { console.error(err); }
-      }
+    if (!state || saveBlocked || replacingSave) return Promise.resolve();
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    // Serialize the entire operation, including compression. Capture a
+    // snapshot now so a queued write cannot see a later half-simmed day.
+    const value = state;
+    let snapshot;
+    try {
+      if (nativeFS()) snapshot = JSON.stringify(value);
+      else snapshot = typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value));
+    } catch (e) {
+      reportSaveError(e);
+      return Promise.resolve();
+    }
+    writeTail = writeTail.then(() => storePut(snapshot)).catch(reportSaveError);
+    return writeTail;
+  }
+
+  function reportSaveError(e) {
+    console.error('Save failed:', e);
+    if (saveErrorHandler) {
+      try { saveErrorHandler(e); } catch (err) { console.error(err); }
+    }
+  }
+
+  // Only a positively absent main slot permits legacy migration. In
+  // particular a failed read must never authorize a fallback write.
+  async function load() {
+    return replaceSave(async () => {
+      const saved = await storeGet();
+      if (saved !== null) return saved;
+      const legacy = readLegacySave();
+      if (!legacy) return null;
+      await replaceMain(legacy);
+      clearLegacySave();
+      return legacy;
     });
   }
 
-  // Loads the save from IndexedDB. Falls back to (and migrates) a legacy
-  // localStorage save if IndexedDB has none. Resolves to the state object
-  // or null when no save exists.
-  function load() {
-    return storeGet()
-      .catch((e) => {
-        console.warn('Save load failed, checking legacy save:', e);
-        return null;
-      })
-      .then((saved) => {
-        if (saved) {
-          state = saved;
-          return state;
-        }
-        const legacy = readLegacySave();
-        if (!legacy) return null;
-        state = legacy;
-        // Migrate: write to IndexedDB, then clear the localStorage copy to
-        // free its quota. Keep the legacy copy if the write fails so the
-        // user can't lose the save to a botched migration.
-        return storePut(legacy)
-          .then(() => { clearLegacySave(); return state; })
-          .catch((e) => {
-            console.error('Legacy save migration to IndexedDB failed:', e);
-            return state;
-          });
-      });
+  async function hasSave() {
+    return await storeHasKey() || legacyBytes() !== null;
   }
 
-  function hasSave() {
-    return storeHasKey()
-      .catch(() => false)
-      .then((has) => has || !!readLegacySave());
+  // Generation and validation finish before the old game is touched.
+  // On the web the transaction also checks the splash screen's revision.
+  function createGame(game, overwrite) {
+    return replaceSave(async () => {
+      if (!overwrite && await hasSave()) throw conflict();
+      await replaceMain(game);
+      clearLegacySave();
+      return game;
+    });
   }
 
   function exportToFile() {
@@ -337,22 +467,102 @@ window.BBGM_STATE = (function () {
     URL.revokeObjectURL(url);
   }
 
+  const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+  const validDate = d => d && Number.isInteger(d.year) && Number.isInteger(d.month) &&
+    Number.isInteger(d.day) && d.month >= 1 && d.month <= 12 && d.day >= 1 && d.day <= 31 &&
+    new Date(Date.UTC(d.year, d.month - 1, d.day)).getUTCDate() === d.day;
+  const positive = n => Number.isFinite(n) && n > 0;
+  const count = n => Number.isInteger(n) && n >= 0;
+  const identifier = id => typeof id === 'string' && id.length > 0;
+
+  function validSchedule(sched, clubs) {
+    if (!sched || !validDate(sched.seasonEnd) || !Array.isArray(sched.games) ||
+        !sched.games.length || (sched.openingDay != null && !validDate(sched.openingDay))) return false;
+    const ids = new Set();
+    const D = window.BBGM_DATES;
+    for (const g of sched.games) {
+      if (!g || !identifier(g.gameId) || ids.has(g.gameId) || !validDate(g.date) ||
+          !clubs.has(g.homeId) || !clubs.has(g.awayId) || g.homeId === g.awayId ||
+          D.compare(g.date, sched.seasonEnd) >= 0 ||
+          (sched.openingDay && D.compare(g.date, sched.openingDay) < 0) ||
+          (g.played && (!g.result || !count(g.result.homeRuns) || !count(g.result.awayRuns)))) return false;
+      ids.add(g.gameId);
+    }
+    return true;
+  }
+
+  // Live bracket only. The archival rounds produced by finalizePostseason
+  // live in history and are never resumed by simPostseasonDay.
+  function validPostseason(ps, teams) {
+    if (!['active', 'complete'].includes(ps.phase) || !Number.isInteger(ps.year) ||
+        !isObject(ps.seeds) || !Array.isArray(ps.games) || !Array.isArray(ps.series) ||
+        ps.series.length !== 11 || !ps.series.every(isObject)) return false;
+    const series = new Map(ps.series.map(s => [s.tag, s]));
+    function valid(tag, league, bestOf, high, low, ready) {
+      const s = series.get(tag);
+      if (!s || s.league !== league || s.bestOf !== bestOf ||
+          (s.highId ?? null) !== high || (s.lowId ?? null) !== low ||
+          !count(s.hw) || !count(s.lw) || s.n !== s.hw + s.lw) return false;
+      const need = (bestOf + 1) / 2;
+      if (Math.max(s.hw, s.lw) > need || Math.min(s.hw, s.lw) >= need) return false;
+      const won = s.hw === need || s.lw === need;
+      if (s.n && (!ready || !validDate(s.lastDate))) return false;
+      if (won) return s.winnerId === (s.hw > s.lw ? high : low) &&
+        s.loserId === (s.hw > s.lw ? low : high) && s.nextDate == null;
+      return s.winnerId == null && s.loserId == null &&
+        (ready ? validDate(s.nextDate) : s.nextDate == null);
+    }
+    // LCS and WS get both opponents together, in regular-season record order.
+    function final(tag, league, a, b) {
+      if (!a || !b) return valid(tag, league, 7, null, null, false);
+      return valid(tag, league, 7, a, b, true) || valid(tag, league, 7, b, a, true);
+    }
+    const winner = tag => series.get(tag).winnerId ?? null;
+    for (const lg of ['east', 'west']) {
+      const seeds = ps.seeds[lg];
+      if (!Array.isArray(seeds) || seeds.length !== 6 || new Set(seeds).size !== 6 ||
+          seeds.some(id => !teams.some(t => t.id === id && t.league === lg))) return false;
+      if (!valid(lg + '_wc1', lg, 3, seeds[2], seeds[5], true) ||
+          !valid(lg + '_wc2', lg, 3, seeds[3], seeds[4], true)) return false;
+      // A DS opponent can be known while the other wild card is still playing.
+      const a = winner(lg + '_wc1'), b = winner(lg + '_wc2');
+      if (!valid(lg + '_ds1', lg, 5, seeds[0], b, a && b) ||
+          !valid(lg + '_ds2', lg, 5, seeds[1], a, a && b) ||
+          !final(lg + '_lcs', lg, winner(lg + '_ds1'), winner(lg + '_ds2'))) return false;
+    }
+    if (!final('ws', null, winner('east_lcs'), winner('west_lcs')) ||
+        (ps.phase === 'complete') !== !!winner('ws')) return false;
+    const games = new Map();
+    for (const g of ps.games) {
+      const s = g && series.get(g.postseason);
+      if (!s || !identifier(g.gameId) || !validDate(g.date) || !g.played ||
+          !g.result || !count(g.result.homeRuns) || !count(g.result.awayRuns) ||
+          g.homeId === g.awayId || ![s.highId, s.lowId].includes(g.homeId) ||
+          ![s.highId, s.lowId].includes(g.awayId)) return false;
+      games.set(s.tag, (games.get(s.tag) || 0) + 1);
+    }
+    return ps.series.every(s => s.n === (games.get(s.tag) || 0));
+  }
+
   // Pure structural check used by import (v2.18.0). Returns a message or
   // null. Deliberately strict about the things that make startGame or the
   // first simmed day throw; permissive about everything the migration
   // chain and the in-game heals already tolerate.
   function structuralSaveError(obj) {
     const d = obj && obj.meta && obj.meta.currentDate;
-    const isInt = (x) => Number.isInteger(x);
-    if (!d || !isInt(d.year) || !isInt(d.month) || !isInt(d.day) || d.month < 1 || d.month > 12 || d.day < 1 || d.day > 31) {
+    if (!validDate(d)) {
       return 'Save file has an unreadable calendar date';
     }
     const teams = obj.league && obj.league.teams;
     if (!Array.isArray(teams) || teams.length < 2 || teams.some((t) => !t || !t.id)) return 'Save file has no usable league';
     if (!obj.players || typeof obj.players !== 'object' || !Object.keys(obj.players).length) return 'Save file has no players';
     if (obj.meta.userTeamId != null && !teams.some((t) => t.id === obj.meta.userTeamId)) return 'Save file names a team that does not exist';
-    const sched = obj.league.schedule;
-    if (!sched || !Array.isArray(sched.games)) return 'Save file has no schedule';
+    const clubs = new Set(teams.map(t => t.id));
+    if (clubs.size !== teams.length || teams.some(t => !identifier(t.id) || !t.seasonRecord ||
+        !count(t.seasonRecord.w) || !count(t.seasonRecord.l))) return 'Save file has invalid clubs or team records';
+    if (!validSchedule(obj.league.schedule, clubs)) return 'Save file has an invalid schedule';
+    if (obj.meta.offseasonPhase != null && obj.meta.offseasonPhase !== 'freeAgency') return 'Unknown offseason phase';
     // Player records (v2.18.5, hostile QA round 2): a null or shapeless
     // entry in the players map passed the v2.18.0 check and then blew up
     // the migration chain at startup — after the import had already
@@ -364,37 +574,87 @@ window.BBGM_STATE = (function () {
     for (const [id, p] of Object.entries(obj.players)) {
       if (!isRecord(p)) return `Player record ${id} is malformed`;
     }
-    const inSeason = !obj.meta.offseasonPhase;
+    const owned = new Set();
+    const inSeason = obj.meta.offseasonPhase !== 'freeAgency';
     for (const t of teams) {
       if (!Array.isArray(t.roster)) return `Team ${t.abbr || t.id} has no roster`;
       for (const key of ['minors', 'il', 'rotation', 'bullpen']) {
         if (t[key] != null && !Array.isArray(t[key])) return `Team ${t.abbr || t.id}'s ${key} list is malformed`;
       }
-      const live = t.roster.map((id) => obj.players[id]).filter(Boolean);
-      if (t.roster.length && !live.length) return `Team ${t.abbr || t.id}'s roster references players that are not in the file`;
-      if (t.id === obj.meta.userTeamId && live.length < 9) return 'Your club\'s roster is too short to field a lineup';
+      // The 40-man list is an overlay. A player can occupy only one
+      // active, farm or injured-list slot across all organizations.
+      for (const id of [...t.roster, ...(t.minors || []), ...(t.il || [])]) {
+        const p = obj.players[id];
+        if (!identifier(id) || !p || p.id !== id || p.teamId !== t.id || owned.has(id)) {
+          return `Team ${t.abbr || t.id} has an invalid or duplicate player assignment`;
+        }
+        owned.add(id);
+      }
       // An in-season roster has to be simmable: a starter to hand the
       // ball to and nine men to write on a card. Offseason rosters are
       // legitimately thin and get rebuilt before Opening Day.
-      if (inSeason && t.roster.length) {
+      if (inSeason) {
+        const live = t.roster.map(id => obj.players[id]);
         const arms = live.filter((p) => p.isPitcher).length;
-        if (!arms) return `Team ${t.abbr || t.id} has no pitcher on its roster`;
+        // ensureRotation never pads from the closer slot. With no
+        // rostered rotation arm, pickStarter exits before its fallback.
+        if (!arms || !live.some(p => p.isPitcher && (p.id !== t.closer ||
+            (t.rotation || []).includes(p.id)))) return `Team ${t.abbr || t.id} has no pitcher on its roster`;
         if (live.length < 9) return `Team ${t.abbr || t.id} cannot field nine men`;
+        // getLineupWithPositions uses either card and can backfill missing
+        // bats from the farm. Don't count today's injuries against the save.
+        const cards = [t.lineupRH, t.lineupLH].filter(card => card != null);
+        if (!cards.some(card => card.length) || cards.some(card => !Array.isArray(card) ||
+            card.some(spot => !isObject(spot)))) return `Team ${t.abbr || t.id} has no usable lineup`;
+        const bats = live.length - arms;
+        const reserve = (t.minors || []).filter(id => !obj.players[id].isPitcher);
+        if (!bats || bats + reserve.length < 8) return `Team ${t.abbr || t.id} cannot field eight hitters`;
       }
     }
-    if (obj.postseason != null) {
-      const ps = obj.postseason;
-      if (typeof ps !== 'object' || typeof ps.phase !== 'string' || !Array.isArray(ps.series) ||
-          (ps.games != null && !Array.isArray(ps.games))) return 'Save file has a malformed postseason';
-      if (ps.series.some((s) => !s || typeof s !== 'object')) return 'Save file has a malformed postseason series';
+    if (obj.freeAgents != null && (!Array.isArray(obj.freeAgents) ||
+        new Set(obj.freeAgents).size !== obj.freeAgents.length || obj.freeAgents.some(id =>
+          !identifier(id) || owned.has(id) || obj.players[id]?.status !== 'FA' ||
+          obj.players[id].teamId != null))) return 'Invalid free-agent pool';
+    if (obj.postseason != null && !validPostseason(obj.postseason, teams)) return 'Save file has a malformed postseason';
+    const lists = {
+      inbox: m => identifier(m.id) && validDate(m.date) && typeof m.subject === 'string' &&
+        typeof m.body === 'string' && typeof m.from === 'string' && (m.read == null || typeof m.read === 'boolean'),
+      news: n => validDate(n.date) && typeof n.body === 'string',
+      pendingDecisions: d => identifier(d.kind) && identifier(d.playerId) && (d.date == null || validDate(d.date)),
+    };
+    for (const [key, valid] of Object.entries(lists)) {
+      const list = obj[key];
+      if (list != null && (!Array.isArray(list) || list.some(item => !isObject(item) || !valid(item)))) {
+        return `Save file's ${key} is malformed`;
+      }
     }
-    for (const key of ['inbox', 'news', 'pendingDecisions']) {
-      if (obj[key] != null && !Array.isArray(obj[key])) return `Save file's ${key} is malformed`;
+    if (obj.history != null && (!isObject(obj.history) ||
+        (obj.history.seasons != null && (!Array.isArray(obj.history.seasons) ||
+          obj.history.seasons.some(season => !isObject(season) || !Number.isInteger(season.year)))))) return 'Save file has a malformed history';
+    const market = obj.faMarket;
+    if (market != null) {
+      const marketIds = new Set();
+      const years = n => Number.isInteger(n) && n > 0;
+      if (!count(market.round) || !years(market.totalRounds) ||
+          !Array.isArray(market.entries) || !Array.isArray(market.userOffers) ||
+          market.entries.some(e => !isObject(e) || !identifier(e.playerId) || !years(e.askYears) ||
+            !positive(e.askTotal) || !positive(e.askAAV) || (e.prefs != null && !Array.isArray(e.prefs)) ||
+            (e.tier != null && ![1, 2, 3].includes(e.tier))) ||
+          market.userOffers.some(o => !isObject(o) || !identifier(o.playerId) || !years(o.years) ||
+            !positive(o.total))) return 'Save file has a malformed free-agent market';
+      // A completed winter board remains in the save through summer.
+      // Unsigned names there may have since taken minor-league deals.
+      const historical = inSeason && market.round === market.totalRounds;
+      for (const e of market.entries) {
+        if (marketIds.has(e.playerId) || (e.signedTeamId != null
+          ? !clubs.has(e.signedTeamId)
+          : !historical && (owned.has(e.playerId) || !window.BBGM_FA.availableForBid(obj, e.playerId)))) {
+          return 'Invalid free-agent market assignment';
+        }
+        marketIds.add(e.playerId);
+      }
+      if (market.userOffers.some(o => !marketIds.has(o.playerId))) return 'Offer has no market entry';
     }
-    if (obj.history != null && (typeof obj.history !== 'object' || Array.isArray(obj.history) ||
-        (obj.history.seasons != null && !Array.isArray(obj.history.seasons)))) return 'Save file has a malformed history';
-    if (obj.faMarket != null && (typeof obj.faMarket !== 'object' || !Array.isArray(obj.faMarket.entries) ||
-        !Array.isArray(obj.faMarket.userOffers))) return 'Save file has a malformed free-agent market';
     return null;
   }
 
@@ -450,16 +710,11 @@ window.BBGM_STATE = (function () {
           // also beats menu.js's success reload racing the debounced save.
           // v2.18.5: the save being replaced is copied to the backup slot
           // first; if that copy fails the import is refused outright.
-          storeGet().catch(() => null)
-            .then((current) => (current ? storePut(current, 'backup').catch((e) => {
-              throw new Error(`Could not back up your current save (${e && e.message}) — import aborted, your current save is untouched.`);
-            }) : null))
-            .then(() => storePut(obj))
-            .then(() => {
-              state = obj;
-              notify();
-              resolve(obj);
-            }).catch(reject);
+          replaceSave(async () => {
+            await persistImport(obj);
+            clearLegacySave();
+            return obj;
+          }).then(resolve, reject);
         } catch (e) { reject(e); }
       };
       reader.onerror = () => reject(reader.error);
@@ -511,7 +766,8 @@ window.BBGM_STATE = (function () {
   }
 
   return {
-    get, set, reset, subscribe, saveNow, load, hasSave,
+    get, set, reset, subscribe, saveNow, load, hasSave, createGame,
+    flushPending: () => saveTimer && saveNow(),
     exportToFile, importFromFile, setSaveBlocked, onSaveError,
     hasBackup, restoreBackup,
     getPlayer, getTeam, userTeam,

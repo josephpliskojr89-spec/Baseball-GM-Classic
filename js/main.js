@@ -23,8 +23,8 @@ window.BBGM_MAIN = (function () {
       if (saveErrorModalShown) return;
       saveErrorModalShown = true;
       U.showModal({
-        title: 'Save Failure',
-        body: 'The game could not write your save (' + ((err && err.name) || 'unknown error') + '). ' +
+        title: err.name === 'SaveConflict' ? 'Save changed in another tab' : 'Save Failure',
+        body: err.name === 'SaveConflict' ? err.message : 'The game could not write your save (' + ((err && err.name) || 'unknown error') + '). ' +
               'Your progress since the last successful save will be lost if you close this page. ' +
               'Export your save now as a backup, then try freeing storage space or restarting the browser.',
         actions: [
@@ -34,35 +34,43 @@ window.BBGM_MAIN = (function () {
       });
     });
 
-    // Check for existing save (async — IndexedDB). The Continue button
-    // stays hidden until the check confirms a save exists.
-    let saveExists = false;
+    // Unknown storage is never an empty slot. Wait for the lookup before
+    // enabling any splash action that could replace a franchise.
     const loadBtn = document.getElementById('btnLoadGame');
-    loadBtn.disabled = true;
-    loadBtn.classList.add('hidden');
-    window.BBGM_STATE.hasSave().then((has) => {
-      saveExists = has;
-      if (has) {
-        loadBtn.disabled = false;
-        loadBtn.classList.remove('hidden');
+    const newBtn = document.getElementById('btnNewGame');
+    const importBtn = document.getElementById('btnImportGame');
+    let saveExists = null;
+    async function discoverSave() {
+      loadBtn.disabled = newBtn.disabled = importBtn.disabled = true;
+      loadBtn.classList.add('hidden');
+      try {
+        saveExists = await window.BBGM_STATE.hasSave();
+        loadBtn.disabled = !saveExists;
+        loadBtn.classList.toggle('hidden', !saveExists);
+        newBtn.disabled = importBtn.disabled = false;
+      } catch (e) {
+        U.showModal({
+          title: 'Could not check your save',
+          body: 'Storage could not be read. Your save has not been changed. ' + e.message,
+          actions: [{ label: 'Retry', kind: 'primary', onClick: () => { discoverSave(); return true; } }],
+        });
       }
-    });
+    }
+    discoverSave();
 
-    // Wire splash buttons
-    document.getElementById('btnNewGame').addEventListener('click', () => {
+    newBtn.addEventListener('click', () => {
+      if (saveExists === null) return;
       if (saveExists) {
         U.showModal({
           title: 'Start a New Game?',
           body: 'You have an existing save. Starting a new game will erase it.',
           actions: [
             { label: 'Cancel', kind: 'secondary', onClick: () => true },
-            { label: 'Erase & New', kind: 'danger', onClick: () => {
-              window.BBGM_STATE.reset().then(() => startNewGameFlow());
-            }},
+            { label: 'Erase & New', kind: 'danger', onClick: () => { startNewGameFlow(true); return true; } },
           ],
         });
       } else {
-        startNewGameFlow();
+        startNewGameFlow(false);
       }
     });
     loadBtn.addEventListener('click', () => {
@@ -73,7 +81,7 @@ window.BBGM_MAIN = (function () {
         U.showToast('Load failed: ' + e.message, 'danger');
       });
     });
-    document.getElementById('btnImportGame').addEventListener('click', () => {
+    importBtn.addEventListener('click', () => {
       const input = document.getElementById('fileImport');
       input.value = '';
       input.onchange = (e) => {
@@ -113,16 +121,16 @@ window.BBGM_MAIN = (function () {
     // debounce means a user who makes a move and immediately backgrounds
     // or closes the tab (routine on mobile PWAs) could lose that move —
     // pagehide/visibilitychange are the last reliable moments to write.
-    window.addEventListener('pagehide', () => { window.BBGM_STATE.saveNow(); });
+    window.addEventListener('pagehide', () => { window.BBGM_STATE.flushPending(); });
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') window.BBGM_STATE.saveNow();
+      if (document.visibilityState === 'hidden') window.BBGM_STATE.flushPending();
     });
   }
 
   // ------- New game flow -------
-  function startNewGameFlow() {
+  function startNewGameFlow(overwrite) {
     showProgressForGen();
-    setTimeout(() => {
+    setTimeout(async () => {
       try {
         const seed = Math.floor(Math.random() * 0xffffffff);
         const rng = window.BBGM_RNG.makeRng(seed);
@@ -142,7 +150,7 @@ window.BBGM_MAIN = (function () {
             body: 'One or more generated teams are not ready to play: ' + e.message,
             actions: [
               { label: 'Cancel', kind: 'secondary', onClick: () => true },
-              { label: 'Try Again', kind: 'primary', onClick: () => startNewGameFlow() },
+              { label: 'Try Again', kind: 'primary', onClick: () => startNewGameFlow(overwrite) },
             ],
           });
           return;
@@ -161,7 +169,7 @@ window.BBGM_MAIN = (function () {
                   'every team. This is rare. Try generating again with a new random seed.',
             actions: [
               { label: 'Cancel', kind: 'secondary', onClick: () => true },
-              { label: 'Try Again', kind: 'primary', onClick: () => startNewGameFlow() },
+              { label: 'Try Again', kind: 'primary', onClick: () => startNewGameFlow(overwrite) },
             ],
           });
           return;
@@ -178,7 +186,7 @@ window.BBGM_MAIN = (function () {
                   'This should not happen. Try again.',
             actions: [
               { label: 'Cancel', kind: 'secondary', onClick: () => true },
-              { label: 'Try Again', kind: 'primary', onClick: () => startNewGameFlow() },
+              { label: 'Try Again', kind: 'primary', onClick: () => startNewGameFlow(overwrite) },
             ],
           });
           return;
@@ -214,7 +222,7 @@ window.BBGM_MAIN = (function () {
         for (const t of state.league.teams) {
           window.BBGM_ROSTER.safeRebuild(state, t);
         }
-        window.BBGM_STATE.set(state);
+        await window.BBGM_STATE.createGame(state, overwrite);
         U.hideProgress();
         showTeamSelect();
       } catch (e) {
@@ -267,7 +275,7 @@ window.BBGM_MAIN = (function () {
     }
 
     document.getElementById('btnRegenerate').onclick = () => {
-      window.BBGM_STATE.reset().then(() => startNewGameFlow());
+      startNewGameFlow(true);
     };
   }
 
@@ -302,7 +310,8 @@ window.BBGM_MAIN = (function () {
               'Start a new game to use the NABL teams. Your old save will be erased.',
         actions: [
           { label: 'Start New Game', kind: 'danger', onClick: () => {
-            window.BBGM_STATE.reset().then(() => location.reload());
+            window.BBGM_STATE.reset().then(() => location.reload())
+              .catch(err => U.showToast('Reset failed: ' + err.message, 'danger'));
             return false; // keep modal up until reload
           }},
         ],
@@ -1413,11 +1422,8 @@ window.BBGM_MAIN = (function () {
     // rolled-back app must not un-stamp a newer save.
     if (versionLt(saveVersion, C.VERSION)) {
       state.version = C.VERSION;
+      window.BBGM_STATE.set(state);
     }
-
-    // Success: unblock and make the chain's single persist.
-    window.BBGM_STATE.setSaveBlocked(false);
-    window.BBGM_STATE.set(state);
 
     if (saveFromFuture) {
       U.showModal({
@@ -1434,10 +1440,19 @@ window.BBGM_MAIN = (function () {
         ],
       });
     }
-    } catch (e) { // END migration chain
+    // Keep persistence blocked until the imported save also renders.
+    if (state.meta.userTeamId) {
+      document.getElementById('app').classList.remove('hidden');
+      refresh();
+    } else {
+      showTeamSelect();
+    }
+    window.BBGM_STATE.setSaveBlocked(false, { onlyIfChanged: true });
+    } catch (e) { // END migration and initial render
       // Saves stay BLOCKED: the persisted save on disk is untouched, so
       // a reload retries the whole chain from clean state.
-      console.error('Migration chain failed:', e);
+      console.error('Save startup failed:', e);
+      document.getElementById('app').classList.add('hidden');
       document.getElementById('splash').classList.remove('hidden');
       // v2.18.5: if this save arrived by import, the one it replaced is
       // in the backup slot — offer it back right here.
@@ -1453,7 +1468,7 @@ window.BBGM_MAIN = (function () {
         }
         U.showModal({
           title: 'Save Update Failed',
-          body: 'The game hit an error while updating your save to this version. ' +
+          body: 'The game hit an error while updating or opening your save. ' +
                 'Your save on disk was NOT changed. Reload to try again — if this ' +
                 'keeps happening, export your save from a previous version.' +
                 (hasBackup ? ' The save this one replaced at import is still stored and can be restored.' : ''),
@@ -1461,13 +1476,6 @@ window.BBGM_MAIN = (function () {
         });
       });
       return;
-    }
-
-    if (state.meta.userTeamId) {
-      document.getElementById('app').classList.remove('hidden');
-      refresh();
-    } else {
-      showTeamSelect();
     }
   }
 
@@ -2336,7 +2344,7 @@ window.BBGM_MAIN = (function () {
         from: 'Front Office (Payroll)',
         subject: `Our offer to ${p.name} had to come off the table`,
         body: `When we tendered ${p.name} ${w.years} yr / $${w.total}M, it fit. Since then the books moved — ` +
-              `we're at $${w.payroll}M against a $${w.cap}M budget, and the $${(w.total / Math.max(1, w.years)).toFixed(1)}M ` +
+              `we're at $${w.payroll}M against a $${w.cap}M budget, and the $${w.aav.toFixed(w.aav === 0.74 ? 2 : 1)}M ` +
               `a year he'd cost no longer clears it. The offer was withdrawn before the period resolved; ` +
               `his agent took the other calls. Clear money and we can go back to him if he's still on the market.`,
       });
