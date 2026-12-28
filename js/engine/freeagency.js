@@ -278,6 +278,13 @@ window.BBGM_FA = (function () {
     return bidders;
   }
 
+  // A market entry alone is never authority to move an owned player.
+  function availableForBid(state, id) {
+    const p = state.players[id];
+    return !!p && p.id === id && !p.retired && p.teamId == null && p.status === 'FA' &&
+      p.abroadYear == null && (!state.freeAgents || state.freeAgents.includes(id));
+  }
+
   // Resolve one FA round: active-tier players collect bids and may sign.
   // Returns the list of signings for news.
   function resolveRound(state) {
@@ -291,7 +298,7 @@ window.BBGM_FA = (function () {
     for (const entry of market.entries) {
       if (entry.signedTeamId) continue;
       const p = players[entry.playerId];
-      if (!p || p.retired) continue;
+      if (!availableForBid(state, entry.playerId)) continue;
       if (!tierActive(entry.tier, market.round)) continue;
 
       // Asking price erodes the longer a player sits (16.8) — and craters
@@ -324,12 +331,12 @@ window.BBGM_FA = (function () {
         // same rule as makeUserOffer, against today's books; an offer
         // that no longer fits is withdrawn and the rivals' bids stand.
         const payrollNow = computePayroll(userTeam, players);
-        const aavNow = userOffer.total / Math.max(1, userOffer.years);
-        if (payrollNow + aavNow > userTeam.payrollBase * 1.05) {
+        const aavNow = contractAAV(userOffer.total, userOffer.years);
+        if (overBudget(payrollNow + aavNow, userTeam.payrollBase)) {
           market.userOffers = market.userOffers.filter((o) => o.playerId !== userOffer.playerId);
           if (!market.withdrawn) market.withdrawn = [];
           market.withdrawn.push({ playerId: entry.playerId, round: market.round, years: userOffer.years,
-            total: userOffer.total, payroll: Math.round(payrollNow * 10) / 10, cap: userTeam.payrollBase });
+            total: userOffer.total, aav: aavNow, payroll: Math.round(payrollNow * 10) / 10, cap: userTeam.payrollBase });
         } else {
           const u = userOffer.total * prefMultiplier(state, entry, userTeam);
           if (u > bestUtility) {
@@ -368,11 +375,19 @@ window.BBGM_FA = (function () {
     return signings;
   }
 
+  function overBudget(committed, base) {
+    return committed > base * 1.05 + 1e-9; // tolerate floating-point noise at equality
+  }
+
+  function contractAAV(total, years) {
+    return Math.max(0.74, Math.round(total / years * 10) / 10);
+  }
+
   function signPlayer(state, team, p, years, total, entry) {
     // League minimum floor (0.79.0): late-round accepts allow bids down
     // to half the ask, which could ink a sub-$0.74M salary. No NABL
     // contract pays below the minimum.
-    const aav = Math.max(0.74, Math.round(total / years * 10) / 10);
+    const aav = contractAAV(total, years);
     total = Math.round(aav * years * 10) / 10;
     p.contract = { years, annualSalary: aav, totalValue: total, signedAt: 'FA' };
     p.teamId = team.id;
@@ -443,12 +458,13 @@ window.BBGM_FA = (function () {
     const market = state.faMarket;
     if (!market) return 'Free agency is not open.';
     const entry = market.entries.find((e) => e.playerId === playerId);
-    if (!entry || entry.signedTeamId) return 'That player is no longer available.';
+    if (!entry || entry.signedTeamId || !availableForBid(state, playerId)) return 'That player is no longer available.';
     const shape = contractShapeError(years, total);
     if (shape) return shape;
     const userTeam = state.league.teams.find((t) => t.id === state.meta.userTeamId);
     const payroll = computePayroll(userTeam, state.players);
-    const aav = total / years;
+    total = Math.round(total * 10) / 10;
+    const aav = contractAAV(total, years);
     // 0.51.0: scouting/staff bill against opsBase now — the payroll
     // budget is all player money.
     // v2.18.0 (hostile QA): standing offers count as committed money —
@@ -456,15 +472,15 @@ window.BBGM_FA = (function () {
     // stack "Meet ask" on the whole market and sign everyone (2.3× cap).
     const standing = market.userOffers
       .filter((o) => o.playerId !== playerId)
-      .reduce((sum, o) => sum + o.total / Math.max(1, o.years), 0);
+      .reduce((sum, o) => sum + contractAAV(o.total, o.years), 0);
     const cap = userTeam.payrollBase;
-    if (payroll + standing + aav > cap * 1.05) {
+    if (overBudget(payroll + standing + aav, cap)) {
       return `That offer would blow the payroll budget ($${payroll.toFixed(1)}M on the books` +
         (standing ? ` + $${standing.toFixed(1)}M in standing offers` : '') +
         ` of $${cap.toFixed(0)}M).`;
     }
     market.userOffers = market.userOffers.filter((o) => o.playerId !== playerId);
-    market.userOffers.push({ playerId, years, total: Math.round(total * 10) / 10 });
+    market.userOffers.push({ playerId, years, total });
     return null;
   }
 
@@ -755,7 +771,7 @@ window.BBGM_FA = (function () {
     TOTAL_ROUNDS,
     computePayroll, askingPrice, neverPlayedMLB, prefsText, prefMultiplier,
     rollPreferences, // exported as a test seam (v2.16.0 trait behavior)
-    releaseToPool, buildMarket, addMarketEntry, resolveRound,
+    releaseToPool, buildMarket, addMarketEntry, availableForBid, resolveRound,
     makeUserOffer, withdrawUserOffer, signMidSeason, aiMidSeasonTick,
     extensionAsk, extensionTalks, offerExtension, aiWinterExtensions, signPlayer,
   };

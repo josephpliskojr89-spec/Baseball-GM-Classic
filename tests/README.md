@@ -62,3 +62,43 @@ targets, invariant guards) is `node tools/season_harness.js <seed> <seasons>`.
 - `e2e_smoke.js` — browser walkthrough: boot, new game, team select,
   sim, player card, trait visibility tiers, the Rule 5 draft room,
   broken-import refusal, gzip codec, inbox, zero page errors.
+
+## v2.18.6 release verification
+
+Run the seven Node suites above. Both browser scripts accept an explicit
+Chromium executable and serve the checkout on a temporary loopback port.
+
+    CHROME_BIN=/usr/bin/chromium node tests/e2e_smoke.js
+    CHROME_BIN=/usr/bin/chromium node tests/scroll_lock_check.js
+    node tools/version_lockstep.js
+
+- `import_safety_test.js` now checks 40 invalid candidates, native
+  read and codec faults, rejected and partial writes, both save slots,
+  legacy and winter imports, and an engine bracket through finalization.
+- `hardening_test.js` uses controlled payroll and rival budgets to check
+  stored offer totals, rounded commitments, same-round signings,
+  withdrawal, exact equality and minimum salary.
+- `e2e_smoke.js` runs `browser_recovery.js` in the same disposable browser
+  context. It uses real IndexedDB and injects transaction aborts, an
+  overlapping save, a migration exception and a first-render exception.
+  It also exercises Menu restore, reload, legacy migration, October
+  dashboards and both FA advance paths. The two startup errors are
+  deliberately caught by the app. Uncaught page errors fail the suite.
+
+The final run passed all seven suites (148 counted checks plus module
+load), all 29 browser checks and lockstep. The scroll probe reported
+no page errors. The pre-existing international balance check varied
+across runs. See round 3 of `hostile/REPORT.md` for a fixed-seed repro.
+
+## v2.18.7 save safety
+
+Use the same seven Node suites and browser commands above. The smoke
+runner also calls `browser_storage.js` in a separate, disposable context.
+It opens two tabs on the same IndexedDB database and checks discovery,
+Retry, conflicts, deletion and legacy migration. All saves are generated.
+
+The import suite exercises 58 malformed candidates, a closed market
+after a summer signing, delayed native writes, legacy-only storage and
+failed deletion and replacement. Hardening checks ownership both when
+bidding and at resolution. The scroll probe compares the restored position
+to the click-time offset and exits nonzero on a lock or restore failure.

@@ -144,3 +144,124 @@ cannot field (no UI path reaches it). Device-side: Android Auto Backup
 restore of a gzip save is untested on hardware. Pipeline balance holds
 inside the 2.5 guard (worst observed 2.0–2.4) but not the original ±1
 aim.
+
+## Round 3 — v2.18.6 release hardening
+
+Baseline HEAD was v2.18.5 at `15e4b296c9f836af6806fd793c45ae9efb16352b`.
+The expanded native suite against that source passed 13 checks and failed
+17. Only 14 of 40 malformed candidates were refused. Subsequent sentinel
+checks also failed once an accepted candidate had changed disk. The
+baseline diagnostic run used Node's `--unhandled-rejections=warn` to
+continue past a rejected gzip writer. The fixed suite runs with default
+rejection handling. Hardening passed 29 and failed 6 on the baseline.
+
+1. **Critical, import read failure (#1).** A rejected read became an
+   absent save. A transient I/O error or permission denial let a new
+   import replace the sentinel. Empty data, JSON null, broken JSON and a
+   truncated gzip stream also failed open. Native import now distinguishes
+   missing-file errors from read/decode failures and awaits the gzip
+   writer as well as the reader. It copies exact bytes before replacing
+   the main file. A failed main write previously displaced an older
+   backup. Rollback now checks the main file first and restores the old
+   backup only when the main file is safe. Interrupted writes to either
+   file are covered. A second storage failure during rollback is reported.
+   IndexedDB reads and writes both slots in a single transaction.
+2. **High, malformed records (#22).** The empty-series ds, active and
+   complete objects, null mail and null FA entries all persisted on
+   v2.18.5. The live bracket uses active/complete, east/west seeds and
+   eleven tagged series. Import checks participants, results, scheduling
+   and the champion while allowing future opponents and dates to be null.
+   It checks each inbox, news, decision, market and offer record before
+   persistence. Engine-generated brackets round-trip through October.
+3. **High, empty AI roster (#1).** An empty fourth roster bypassed the
+   nonempty-list guard. Duplicate IDs also inflated the count. The sim
+   returns an empty lineup when both cards are absent. Every in-season
+   team now needs nine distinct players, a pitcher, a lineup card and
+   enough hitters including emergency farm cover. Injuries do not remove
+   players from this structural count. Winter rebuilding remains legal.
+4. **Medium, rounded FA commitments (#2).** At a $99M base and $96.4M
+   payroll, two years for $15.1M checked as $7.55M but signed at $7.6M,
+   reaching $104M against $103.95M allowed. The normalized offer now
+   uses the signing salary at placement, in standing commitments and at
+   resolution. It fits at $96.3M and is withdrawn after a rise to $96.4M.
+   The tests also reproduced rejection of a legal $50.1M + $32.2M +
+   $22.7M commitment due to floating-point noise.
+
+**Browser recovery.** On the baseline, malformed import and an aborted
+IndexedDB read changed storage, and an injected dashboard throw left no
+startup restore button. Verification also exposed two races. Calling
+`saveNow()` during failed startup wrote partial state, and a flush queued
+during replacement could write the outgoing object after the new main.
+The save block now covers explicit flushes and first render. Replacement
+waits for in-flight saves and excludes overlapping writes. The browser
+test forces both cases and restores through the Menu and both startup
+dialogs with full reloads.
+
+**Results.** All seven Node suites passed in the final run. Balance 5,
+hardening 35, import safety 30 (40/40 candidates refused before any
+write), international calendar 27, Rule 5 31, traits 20, module load
+45 scripts and 48 globals. Chromium smoke and recovery passed 29/29,
+including the synthetic 0.3.0 migration and normal/fast-forward payroll
+letters, with zero uncaught page errors. The mobile scroll probe restored
+the original offset and released the lock with zero page errors. All
+five version sites, 45 scripts, five stylesheets and boot guard agree.
+A one-season harness run (4242) played 2,430 games without sim errors
+or ties. Native storage used a mock. Android hardware, process death
+during a native write and Android Auto Backup were not tested.
+
+**Separate balance observation.** One repeat failed the international
+ceiling-gap check. On Node 24.22.3, `node --random-seed=11 tests/balance_test.js`
+gave identical results on both revisions (41.9 vs 40.2, gap 1.7 above
+the 1.5 guard). Class generation uses Math.random. The one-season
+observatory also flagged high counts for walks, .330 hitters, workhorse
+aces, strikeout pitchers, wild flamethrowers and firemen. No thresholds,
+player generation or simulation tuning changed.
+
+## Round 4 — v2.18.7 save safety
+
+The first audit follow-up covers findings 1–7 against the local v2.18.6
+tree. The first new import run failed 14 checks, including cascading
+sentinel failures. Only 40 of 57 malformed candidates were refused.
+Both new FA ownership checks failed. Chromium failed four checks out of
+35, covering stale writes and discovery. Subsequent probes also caught
+a failed New Game write that changed disk, two legacy-only import failures
+and a false rejection after a legitimate summer signing.
+
+1. A pending or failed lookup enabled unconfirmed New Game. The splash
+   waits, offers Retry on failure and checks again before an unconfirmed
+   replacement. Generation runs before persistence.
+2. Continue treated read failures as permission to migrate. Migration
+   now requires confirmed absence. Imports back up legacy-only data too.
+3. Stale tabs could overwrite newer progress. All browser mutations check
+   a revision in the transaction that changes the save. Read-only startup
+   and backgrounding an unchanged game no longer take a new revision.
+4. Native writes raced each other and reset. Snapshots now commit in
+   order, deletion errors propagate and failed replacement writes attempt
+   to restore the previous bytes.
+5. Missing checks allowed unusable schedules, duplicate clubs, missing
+   records and invalid dates, history and phases. Import checks these
+   fields before writing either slot.
+6. The simulator excludes the closer from rotation padding. A lone
+   closer now needs a rotation slot to qualify as a possible starter.
+7. A market listing could sell a rostered player. Import checks ownership
+   across clubs and the pool. Bidding and resolution recheck availability.
+   Historical winter listings survive later depth signings. The waiver
+   test now runs the placement step in isolation so its claim does not
+   leave the same player on two clubs in the healthy control.
+
+**Verification.** All seven Node suites passed. Balance 5, hardening 37,
+import safety 44 (58/58 malformed candidates refused without writes),
+international calendar 27, Rule 5 31, traits 20, module load 45 scripts
+and 48 globals. Chromium smoke, recovery and storage passed 39/39 with
+no uncaught errors. The scroll probe restored 700 px and released the
+lock. A prior run showed 700 to 379 px using the requested offset. The
+probe now captures the click-time offset after Playwright's scrolling.
+Version lockstep passed. The five-season harness (31337, V8 seed 81)
+played 12,150 games without simulation errors or ties. A three-season
+sample found no structural refusals at weekly, October or winter checks.
+
+Native storage was mocked. Interrupted processes, repeated device I/O
+failure, physical Android and Auto Backup remain unverified. Older tabs
+running pre-revision code cannot enforce the new browser checks. Audit
+items 8–15 remain separate work, including the minimum-offer dialog,
+payroll precision, Rule 5 demotions and international accounting.

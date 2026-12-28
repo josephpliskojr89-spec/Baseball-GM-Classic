@@ -12,7 +12,7 @@ window.BBGM_UI_MENU = (function () {
     // Build constant is bumped with every release so the user can tell at a
     // glance which dashboard.js the browser actually loaded. Save version
     // is the save-schema version and changes only when the schema changes.
-    const BUILD = 'v2.18.5-importsafety-1';
+    const BUILD = 'v2.18.7-save-safety-1';
     card.appendChild(U.el('div', { class: 'inset-list', style: { 'border': 'none' } }, [
       insetRow('Team', userTeam.name),
       insetRow('Date', window.BBGM_DATES.format(state.meta.currentDate)),
@@ -70,7 +70,7 @@ window.BBGM_UI_MENU = (function () {
           ],
         });
       }},
-    }, 'Restore Pre-Import Save');
+    }, 'Restore Previous Save');
     actions.appendChild(restoreBtn);
     window.BBGM_STATE.hasBackup().then((has) => { if (has) restoreBtn.style.display = ''; });
 
@@ -88,7 +88,8 @@ window.BBGM_UI_MENU = (function () {
           actions: [
             { label: 'Cancel', kind: 'secondary', onClick: () => true },
             { label: 'Erase & Restart', kind: 'danger', onClick: () => {
-              window.BBGM_STATE.reset().then(() => location.reload());
+              window.BBGM_STATE.reset().then(() => location.reload())
+                .catch(err => U.showToast('Reset failed: ' + err.message, 'danger'));
               return false; // keep modal up until reload
             }},
           ],
