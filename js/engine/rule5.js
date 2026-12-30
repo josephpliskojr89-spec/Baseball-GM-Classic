@@ -267,14 +267,15 @@ window.BBGM_RULE5 = (function () {
     const home = state.league.teams.find((t) => t.id === p.rule5.fromTeamId);
     if (!home) { delete p.rule5; return null; }
     if (team) {
-      for (const arr of [team.roster, team.minors, team.il]) {
+      for (const arr of [team.roster, team.minors, team.il, team.roster40]) {
         if (!arr) continue;
         const i = arr.indexOf(p.id);
         if (i >= 0) arr.splice(i, 1);
       }
       R().replaceRefs(team, players, p.id, null);
     }
-    home.minors.push(p.id);
+    delete p.ilCallUpFor;
+    if (!home.minors.includes(p.id)) home.minors.push(p.id);
     p.teamId = home.id;
     p.status = 'minors';
     p.rosterStatus = R().demotionLevel(p);
@@ -372,6 +373,13 @@ window.BBGM_RULE5 = (function () {
       const p = state.players[id];
       if (!p || !p.rule5) continue;
       if (p.rule5.year > year) continue;        // a fresh December pick
+      // The weekly conscience stops in August. Reconcile older saves
+      // here too, before survivor letters and offseason transactions.
+      const club = state.league.teams.find(t => t.id === p.teamId);
+      if (!club || (!club.roster.includes(id) && !(club.il || []).includes(id))) {
+        returnPick(state, p);
+        continue;
+      }
       survived.push({ playerId: p.id, name: p.name, teamId: p.teamId,
         fromTeamId: p.rule5.fromTeamId });
       R().logTx(state, p, 'Stuck the full season — Rule 5 restrictions lifted');

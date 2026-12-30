@@ -117,3 +117,13 @@ International checks include a won and a lost auction, paid trips, pool
 trades, automatic advancement, zero remaining funds and direct signing
 at 130%. The penalty matrix checks $0.01M below, at and above each of
 5%, 15% and 30% for seven pool sizes. See hostile/REPORT.md round 5.
+
+## v2.18.9 roster integrity
+
+Use the same Node, browser and lockstep commands. The Rule 5 suite uses
+copies of an engine-drafted club for September IL choices, delegated
+activation, temporary cover cleanup, emergency trims, graduation and
+the late-season return ledger. Hardening checks winter release, re-release
+and a closed market. The smoke runner calls `browser_roster.js` in a
+disposable browser context for the decision dialog, AI delegation,
+Rule 5 return option, release and waiver notices, payroll and FA listing.

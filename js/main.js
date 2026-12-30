@@ -1941,48 +1941,35 @@ window.BBGM_MAIN = (function () {
 
   function showReturnDecision(state, team, p) {
     const R = window.BBGM_ROSTER;
-    const INJ = window.BBGM_INJURIES;
     const players = state.players;
     const body = U.el('div');
     body.appendChild(U.el('p', { class: 'muted', style: { 'font-size': '12px', 'margin-bottom': '8px' } },
       `${p.name} (${p.primaryPosition}) is healthy and ready to come off the IL. ` +
       `The 26-man is full — pick who goes down:`));
-    const cands = team.roster
-      .map((id) => players[id])
-      .filter((q) => q && q.id !== p.id && q.isPitcher === p.isPitcher && INJ.isAvailable(q))
-      .sort((a, b) => {
-        const ca = a.ilCallUpFor === p.id ? 0 : 1;
-        const cb = b.ilCallUpFor === p.id ? 0 : 1;
-        if (ca !== cb) return ca - cb;
-        return R.overall(a) - R.overall(b);
-      })
-      .slice(0, 8);
+    const cands = R.returnCandidates(team, players, p).slice(0, 8);
+    function activate(downId) {
+      const { sentDown, blocked } = R.activateFromIL(state, team, p, { downId });
+      if (blocked) {
+        U.showToast('No eligible send-down. The player remains on the IL.', 'warning');
+        return false;
+      }
+      state.news.push({ date: { ...state.meta.currentDate },
+        body: `<strong>${p.name}</strong> activated from the IL.` +
+          (sentDown ? ` <strong>${sentDown.name}</strong> optioned to ${sentDown.rosterStatus}.` : ''),
+        go: { type: 'player', id: p.id } });
+      resolveDecision(state);
+      return true;
+    }
     const list = U.el('div', { class: 'roster-list' });
     for (const c of cands) {
       list.appendChild(decisionRow(c,
         c.ilCallUpFor === p.id ? '· his IL cover' : '',
         `Age ${c.age}`,
-        () => {
-          U.closeModal();
-          const { sentDown } = R.activateFromIL(state, team, p, { downId: c.id });
-          state.news.push({ date: { ...state.meta.currentDate },
-            body: `<strong>${p.name}</strong> activated from the IL.` +
-              (sentDown ? ` <strong>${sentDown.name}</strong> optioned to ${sentDown.rosterStatus}.` : ''),
-            go: { type: 'player', id: p.id } });
-          resolveDecision(state);
-        }));
+        () => { if (activate(c.id)) U.closeModal(); }));
     }
     body.appendChild(list);
     const actions = [
-      { label: 'Let the AI Decide', kind: 'secondary', onClick: () => {
-        const { sentDown } = R.activateFromIL(state, team, p);
-        state.news.push({ date: { ...state.meta.currentDate },
-          body: `<strong>${p.name}</strong> activated from the IL.` +
-            (sentDown ? ` <strong>${sentDown.name}</strong> optioned to ${sentDown.rosterStatus}.` : ''),
-          go: { type: 'player', id: p.id } });
-        resolveDecision(state);
-        return true;
-      }},
+      { label: 'Let the AI Decide', kind: 'secondary', onClick: () => activate() },
     ];
     U.showModal({ title: `Roster decision — ${p.name} returns`, body, actions });
   }
@@ -4501,7 +4488,8 @@ window.BBGM_MAIN = (function () {
           });
           continue;
         }
-        const { sentDown } = R.activateFromIL(state, team, p);
+        const { sentDown, blocked } = R.activateFromIL(state, team, p);
+        if (blocked) continue;
         if (sentDown) sentDownNote = ` <strong>${sentDown.name}</strong> optioned to AAA.`;
       }
       if (p.teamId === userTeamId) {

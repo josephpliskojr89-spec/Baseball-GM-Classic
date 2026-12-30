@@ -142,6 +142,87 @@ for (const k of res.picks) if (k.teamId === k.fromTeamId) selfDraft++;
 check(selfDraft === 0, `nobody drafts his own farmhand (${res.picks.length} picks league-wide)`);
 check(!res.picks.some((k) => k.playerId === shieldMe.id), 'the hand-shielded name went untouched');
 
+// Exercise the real December draft on independent copies of the same league.
+function draftedClub() {
+  const s = JSON.parse(JSON.stringify(state));
+  const rec = res.picks.find(k => k.teamId === userTeam.id) || res.picks[0];
+  const t = s.league.teams.find(x => x.id === rec.teamId);
+  s.meta.userTeamId = t.id;
+  return { s, t, p: s.players[rec.playerId], home: s.league.teams.find(x => x.id === rec.fromTeamId) };
+}
+function september() {
+  const ctx = draftedClub();
+  const { s, t, p } = ctx;
+  s.meta.currentDate = { year: WY + 1, month: 9, day: 10 };
+  s.meta.offseasonPhase = null;
+  const back = t.roster.map(id => s.players[id]).find(q => q !== p && q.isPitcher === p.isPitcher);
+  const { callUp } = R.placeOnILWithMove(s, t, back);
+  return { ...ctx, back, callUp };
+}
+{
+  const { s, t, p, back, callUp } = september();
+  check(callUp && t.roster.length === 26, 'September fixture has a full roster and an IL cover');
+  const before = JSON.stringify(t);
+  const result = R.activateFromIL(s, t, back, { downId: p.id });
+  check(!result.sentDown && JSON.stringify(t) === before && back.rosterStatus === 'IL' && p.rule5,
+    'explicit Rule 5 option is refused before activation changes either player or the roster');
+  const legal = R.activateFromIL(s, t, back, { downId: callUp.id });
+  check(legal.sentDown === callUp && t.roster.length === 26 && t.roster.includes(p.id) && t.roster.includes(back.id),
+    'a legal IL choice still works after refusal');
+}
+for (const cover of [true, false]) {
+  const { s, t, p, back, callUp } = september();
+  delete callUp.ilCallUpFor;
+  if (cover) p.ilCallUpFor = back.id;
+  for (const k in p.ratings) p.ratings[k] = 20;
+  const { sentDown } = R.activateFromIL(s, t, back);
+  check(sentDown && sentDown !== p && t.roster.includes(p.id) && t.roster.length === 26 && !p.ilCallUpFor,
+    'automatic activation protects the pick as ' + (cover ? 'designated cover' : 'weakest player'));
+}
+{
+  const { s, t, p, back, callUp } = september();
+  const alternate = t.roster.map(id => s.players[id]).find(q =>
+    q !== callUp && !q.rule5 && q.isPitcher === back.isPitcher);
+  const result = R.activateFromIL(s, t, back, { downId: alternate.id });
+  check(result.sentDown === alternate && t.roster.includes(callUp.id) && !callUp.ilCallUpFor && t.roster.includes(p.id),
+    'choosing a different player clears the retained cover’s temporary assignment');
+}
+{
+  const { s, t, p, home } = draftedClub();
+  t.roster.splice(t.roster.indexOf(p.id), 1);
+  t.minors.push(p.id);
+  t.roster40 = [p.id];
+  p.status = 'minors';
+  s.meta.offseasonPhase = null;
+  for (let day = 10; day <= 28; day++) {
+    s.meta.currentDate = { year: WY + 1, month: 9, day };
+    R.midSeasonMoves(s, s.meta.currentDate);
+  }
+  const grads = R5.clearFlags(s, WY + 1);
+  R5.clearFlags(s, WY + 1);
+  check(!grads.some(g => g.playerId === p.id) && p.teamId === home.id && !p.rule5 &&
+    !t.minors.includes(p.id) && !t.roster40.includes(p.id) && home.minors.filter(id => id === p.id).length === 1 &&
+    s.rule5History[0].returns.filter(r => r.playerId === p.id).length === 1,
+    'a September farm leak is returned exactly once and never graduated');
+}
+{
+  const { s, t, p } = draftedClub();
+  R.placeOnILWithMove(s, t, p, { skipCallUp: true });
+  check(R5.clearFlags(s, WY + 1).some(g => g.playerId === p.id) && !p.rule5 && t.il.includes(p.id),
+    'IL time counts toward graduation');
+}
+{
+  const { s, t, p, home } = draftedClub();
+  for (const k in p.ratings) p.ratings[k] = 20;
+  check(!R.weakestDemotable(t, s.players, t.roster.filter(id => id !== p.id)),
+    'last-resort trim cannot override a Rule 5 obligation');
+  const other = s.players[home.roster[0]];
+  W.BBGM_FA.releaseToPool(s, other, 'released');
+  W.BBGM_FA.signPlayer(s, t, other, 1, 10, null);
+  check(t.roster.length === 26 && t.roster.includes(p.id) && !t.minors.includes(p.id),
+    'FA roster trim protects the weakest Rule 5 pick');
+}
+
 // ---- 3. The stick rule ----------------------------------------------------
 // An AI club's pick — the conscience tick never touches the user's.
 const aiPickRec = res.picks.find((k) => k.teamId !== state.meta.userTeamId);

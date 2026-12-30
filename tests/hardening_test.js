@@ -210,6 +210,32 @@ const user = league.teams[0], rival = league.teams[1];
   state.meta.offseasonPhase = null;
 }
 
+// A direct winter release enters the live market even after signing there.
+{
+  const s = JSON.parse(JSON.stringify(state));
+  const t = s.league.teams[0];
+  const p = s.players[t.roster[0]];
+  p.contract = { annualSalary: 5.4, years: 1 };
+  const before = FA.payrollLedger(t, s.players);
+  s.meta.offseasonPhase = 'freeAgency';
+  const m = FA.buildMarket(s);
+  const listed = () => m.entries.filter(e => e.playerId === p.id);
+  FA.releaseToPool(s, p, 'released');
+  check(Math.abs(before - FA.payrollLedger(t, s.players) - 5.4) < 1e-8 &&
+    listed().length === 1 && !listed()[0].signedTeamId && FA.availableForBid(s, p.id),
+    'winter release frees payroll and creates one live market listing');
+  const entry = listed()[0] || FA.addMarketEntry(s, p);
+  FA.signPlayer(s, t, p, 1, 5.4, entry);
+  FA.releaseToPool(s, p, 'released');
+  check(listed().length === 1 && !listed()[0].signedTeamId && s.freeAgents.filter(id => id === p.id).length === 1,
+    're-release reopens the signed listing exactly once');
+  m.round = m.totalRounds;
+  const late = s.players[t.minors[0]];
+  FA.releaseToPool(s, late, 'released');
+  check(s.freeAgents.includes(late.id) && !m.entries.some(e => e.playerId === late.id),
+    'closed winter market stays closed');
+}
+
 // ---- 3. Injury-aware trade value -------------------------------------------
 {
   const p = players[rival.roster[0]];

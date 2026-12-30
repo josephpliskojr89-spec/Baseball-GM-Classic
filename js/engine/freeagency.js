@@ -168,6 +168,16 @@ window.BBGM_FA = (function () {
     p.faReason = reason;
     p.faSeasons = 0; // fresh unemployment spell (ticked each rollover)
     delete p.extTalks; // any extension talks were with the old club (0.70.0)
+
+    const market = state.faMarket;
+    if (reason === 'released' && state.meta.offseasonPhase === 'freeAgency' &&
+        market && market.round < market.totalRounds) {
+      // A signing cut again this winter needs a fresh ask. Its transaction
+      // remains in the player log, but only one board row may exist per ID.
+      const old = market.entries.findIndex(e => e.playerId === p.id && e.signedTeamId);
+      if (old >= 0) market.entries.splice(old, 1);
+      addMarketEntry(state, p);
+    }
   }
 
   // Build the market after contracts tick at rollover (offseason.js part A).
@@ -419,7 +429,7 @@ window.BBGM_FA = (function () {
       // as executeTrade (never the man just signed).
       while (team.roster.length > 26) {
         const weakest = team.roster.map((id) => state.players[id])
-          .filter((q) => q && q.id !== p.id)
+          .filter((q) => q && !q.rule5 && q.id !== p.id)
           .sort((a, b) => ROSTER().overall(a) - ROSTER().overall(b))[0];
         if (!weakest) break;
         team.roster.splice(team.roster.indexOf(weakest.id), 1);

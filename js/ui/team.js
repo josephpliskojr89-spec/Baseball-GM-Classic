@@ -386,12 +386,12 @@ window.BBGM_UI_TEAM = (function () {
       U.showModal({
         title: `${p.name} refuses the assignment`,
         body: `${sv} years of big-league service give him the right to say no to the minors — ` +
-              `and he's saying no. If he doesn't fit the roster, the move is to designate him ` +
-              `for assignment: the wire gets him for 2 days, and if nobody claims the contract ` +
-              `he becomes a free agent on your dime.`,
+              `and he's saying no. ` + (state.meta.offseasonPhase
+                ? 'You can release him directly this winter.'
+                : 'You can designate him for assignment. He becomes a free agent if no club claims him in two days.'),
         actions: [
           { label: 'Keep Him', kind: 'secondary', onClick: () => true },
-          { label: 'Designate for Assignment…', kind: 'danger', onClick: () => {
+          { label: state.meta.offseasonPhase ? 'Release…' : 'Designate for Assignment…', kind: 'danger', onClick: () => {
             setTimeout(() => confirmRelease(state, team, p, false), 0);
             return true;
           }},
@@ -503,15 +503,17 @@ window.BBGM_UI_TEAM = (function () {
     // rival clubs get 2 days to claim him and his contract, worst record
     // first. Farm releases and offseason cuts skip the wire.
     const viaWaivers = !fromMinors && !state.meta.offseasonPhase && window.BBGM_WAIVERS;
+    const closed = state.meta.offseasonPhase === 'freeAgency' && state.faMarket &&
+      state.faMarket.round >= state.faMarket.totalRounds;
+    const destination = viaWaivers
+      ? 'He goes on waivers for two days. Any club can claim his contract, worst record first. If unclaimed, he becomes a free agent.'
+      : closed ? 'He enters the free-agent pool. Winter bidding has ended.'
+        : 'He becomes a free agent immediately.';
+    const payroll = fromMinors ? 'Your active payroll stays the same.'
+      : `His $${sal.toFixed(2)}M salary leaves your payroll immediately.`;
     U.showModal({
       title: viaWaivers ? `Waive ${p.name}?` : `Release ${p.name}?`,
-      body: (viaWaivers
-        ? `He goes on waivers for 2 days — any club can claim him AND his contract ` +
-          `(worst record first). Unclaimed, he becomes a free agent` +
-          (sal >= 1 ? ` and you eat the $${sal.toFixed(1)}M on his deal` : '')
-        : `He becomes a free agent, eligible to sign anywhere` +
-          (sal >= 1 ? ` — and you eat the $${sal.toFixed(1)}M on his deal this season` : '')) +
-        `. This can't be undone.`,
+      body: `${destination} ${payroll} This can't be undone.`,
       actions: [
         { label: 'Cancel', kind: 'secondary', onClick: () => true },
         { label: viaWaivers ? 'Waive Him' : 'Release Him', kind: 'danger', onClick: () => {

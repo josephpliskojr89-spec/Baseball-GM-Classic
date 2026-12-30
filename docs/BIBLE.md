@@ -5891,6 +5891,15 @@ The UI is the entire experience for the user. The simulation can be brilliant bu
 > 14.6 describe fines and a second halved pool that the engine does not
 > currently charge. This patch leaves those economic rules unchanged.
 
+> **v2.18.9 roster integrity.** A direct release while winter bids are
+> open lists the player in the current market. If he signed earlier
+> this winter, his signing stays in the player log and his board row
+> is replaced with one fresh ask. Once bidding closes, the release adds
+> him to the pool without reopening the board. In-season active roster
+> cuts still go through two days of waivers. Payroll counts active and
+> IL salaries. Active cuts clear salary immediately and farm releases
+> leave active payroll unchanged. No retained salary charge was added.
+
 ### 20.2 Global Navigation
 
 A bottom navigation bar is present on every screen (mobile-standard pattern). Six tabs, in display order (0.43.0):
@@ -8668,6 +8677,16 @@ entire season on the 26-man (IL counts). Enforcement is layered:
 - At the rollover, survivors **graduate** — flags clear, letters go
   out both directions (your pick is yours for good; your old farmhand
   who stuck elsewhere is gone for good).
+
+**v2.18.9 enforcement.** The IL decision dialog and automatic activation
+share the same healthy, same-type candidates. A stale manual choice of a
+protected pick leaves the move pending. Once a player returns, any cover
+who stayed up loses his temporary assignment. Emergency roster trims and
+free-agent signings also protect flagged players. At season end the club
+must still carry the pick on its active roster or IL. A player stranded
+on the farm after the last summer check goes home and receives no
+graduation credit. This check cannot reconstruct a past stint for a
+player already back on the active roster in an older save.
 
 ### 26.4 Calibration (soak-tuned)
 

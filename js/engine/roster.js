@@ -109,8 +109,8 @@ window.BBGM_ROSTER = (function () {
   // roster floors: never the closer, never a catcher when only two are
   // rostered, never an SP-primary when only five are (0.44.1 — shared by
   // the trade trim and waiver claims so every path enforces the same
-  // protections). Falls back to the plain weakest if everyone is
-  // protected — the roster must still get back to 26.
+  // protections). The fallback may relax composition floors, never
+  // the explicit exclusions or the Rule 5 obligation.
   function weakestDemotable(team, players, excludeIds = []) {
     const roster = team.roster.map((id) => players[id]).filter(Boolean);
     const cCount = roster.filter((q) => !q.isPitcher && q.primaryPosition === 'C').length;
@@ -132,7 +132,7 @@ window.BBGM_ROSTER = (function () {
         !(q.isPitcher && pitCount <= 11))
       .sort(byOverall);
     if (eligible.length) return eligible[0];
-    const anyone = roster.filter((q) => !excludeIds.includes(q.id)).sort(byOverall);
+    const anyone = roster.filter((q) => !q.rule5 && !excludeIds.includes(q.id)).sort(byOverall);
     return anyone[0] || null;
   }
 
@@ -277,14 +277,41 @@ window.BBGM_ROSTER = (function () {
     if (!Object.values(roles).some((arr) => arr.includes(p.id))) roles.middle.push(p.id);
   }
 
-  // Return a recovered player from the IL to the 26-man. The call-up who
-  // covered the stint (or, failing that, the weakest same-type roster
-  // player who has minor-league status history) goes back down.
-  // Returns { sentDown } (player demoted or null if the team was short).
+  // Use the same choices for the decision dialog and delegated returns.
+  // A Rule 5 pick is protected even if an old save marks him as IL cover.
+  function returnCandidates(team, players, player) {
+    const inj = INJ();
+    return team.roster.map(id => players[id])
+      .filter(p => p && !p.rule5 && p.id !== player.id &&
+        p.isPitcher === player.isPitcher && inj.isAvailable(p))
+      .sort((a, b) => Number(b.ilCallUpFor === player.id) - Number(a.ilCallUpFor === player.id) ||
+        overall(a) - overall(b));
+  }
+
+  // Return a recovered player from the IL. A blocked choice leaves the
+  // entire move pending. Otherwise sentDown names the demotion, if any.
   // opts.downId (0.21.0): the user picked who goes down — honor it instead
   // of the default (the stint's cover, else the weakest same-type player).
   function activateFromIL(state, team, player, opts = {}) {
     const players = state.players;
+    // Decide before moving either player. A stale explicit choice must
+    // never silently option a different player.
+    let down = null;
+    if (team.roster.length >= 26 && !team.roster.includes(player.id)) {
+      const choices = returnCandidates(team, players, player);
+      down = opts.downId ? choices.find(p => p.id === opts.downId)
+        : choices[0] || weakestDemotable(team, players);
+      if (!down) return { sentDown: null, blocked: true };
+    }
+    function finish(sentDown) {
+      // Staff integration needs the cover marker to reclaim a rotation
+      // slot. Afterwards a retained cover is a normal roster member.
+      ensureStaffIntegration(state, team, player);
+      for (const id of team.roster) {
+        if (players[id]?.ilCallUpFor === player.id) delete players[id].ilCallUpFor;
+      }
+      return { sentDown };
+    }
     const ii = (team.il || []).indexOf(player.id);
     if (ii >= 0) team.il.splice(ii, 1);
     if (!team.roster.includes(player.id)) team.roster.push(player.id);
@@ -312,31 +339,10 @@ window.BBGM_ROSTER = (function () {
           delete cover.ilCallUpFor;
         }
       }
-      ensureStaffIntegration(state, team, player);
-      return { sentDown: null };
+      return finish(null);
     }
 
-    // The user's explicit pick wins; otherwise prefer the specific
-    // call-up who covered this stint.
-    let down = opts.downId && opts.downId !== player.id
-      ? team.roster.map((id) => players[id]).find((p) => p && p.id === opts.downId) || null
-      : null;
-    if (!down) {
-      down = team.roster
-        .map((id) => players[id])
-        .find((p) => p && p.ilCallUpFor === player.id);
-    }
-    if (!down) {
-      // Weakest healthy same-type player (never the returning player).
-      const inj = INJ();
-      const cands = team.roster
-        .map((id) => players[id])
-        .filter((p) => p && p.id !== player.id && p.isPitcher === player.isPitcher && inj.isAvailable(p));
-      cands.sort((a, b) => overall(a) - overall(b));
-      down = cands[0] || null;
-    }
     if (!down) return { sentDown: null };
-
     const ri = team.roster.indexOf(down.id);
     if (ri >= 0) team.roster.splice(ri, 1);
     team.minors.push(down.id);
@@ -357,8 +363,7 @@ window.BBGM_ROSTER = (function () {
     // mid-stint rebuild purges IL'd players, so verify he's back in the
     // staff before finishing (ensureStaffIntegration).
     replaceRefs(team, players, down.id, null);
-    ensureStaffIntegration(state, team, player);
-    return { sentDown: down };
+    return finish(down);
   }
 
   // Collision-safe id for players generated into an existing save (the
@@ -388,7 +393,7 @@ window.BBGM_ROSTER = (function () {
     // Patches added on earlier attempts are protected from make-room
     // demotion — without this, "add an RF, demote the weakest hitter"
     // can demote the RF added one attempt ago and loop forever.
-    const protectedIds = new Set();
+    const protectedIds = new Set(team.roster.filter(id => players[id]?.rule5));
     for (let attempt = 0; attempt < 10; attempt++) {
       try {
         GEN.assignLineupsAndPitching(Math.random, team, players, opts);
@@ -752,7 +757,7 @@ window.BBGM_ROSTER = (function () {
         const victim = !critical || !WV || !WV.place ? null : roster.filter((p) => {
           if (p.isPitcher === wantPitcher) return false;
           if (!inj.isAvailable(p)) return false;
-          if (p.ilCallUpFor) return false;
+          if (p.ilCallUpFor || p.rule5) return false;
           if (p.id === team.closer) return false;
           if (p.isPitcher && p.primaryPosition === 'SP' &&
               roster.filter((q) => q.isPitcher && q.primaryPosition === 'SP').length <= 5) return false;
@@ -933,7 +938,7 @@ window.BBGM_ROSTER = (function () {
   }
 
   return {
-    placeOnILWithMove, activateFromIL, replaceRefs, bestCallUp, overall, demotionLevel,
+    placeOnILWithMove, activateFromIL, returnCandidates, replaceRefs, bestCallUp, overall, demotionLevel,
     weakestDemotable, acceptsMinors, enforceMinimumPay,
     newPlayerId, safeRebuild, midSeasonMoves, msDayIndex: dayIndex,
     applyRoleShift, roleShiftPreview,

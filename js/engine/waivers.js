@@ -127,7 +127,7 @@ window.BBGM_WAIVERS = (function () {
     const cCount = roster.filter((q) => !q.isPitcher && q.primaryPosition === 'C').length;
     const spCount = roster.filter((q) => q.isPitcher && q.primaryPosition === 'SP').length;
     const out = roster.filter((q) =>
-      q.id !== team.closer && inj.isAvailable(q) &&
+      !q.rule5 && q.id !== team.closer && inj.isAvailable(q) &&
       !(q.primaryPosition === 'C' && cCount <= 2) &&
       !(q.primaryPosition === 'SP' && spCount <= 5) &&
       q.age >= 27 && ((q.serviceTime && q.serviceTime.years) || 0) >= 1)

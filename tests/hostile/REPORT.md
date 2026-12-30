@@ -305,3 +305,36 @@ games with zero simulation errors or ties. It preceded the final zero-bid
 guard, covered separately by the final suite. The observatory counted
 two current 80-grade tools against a reference band of 4–18. No tuning
 was attempted. Android hardware was not tested.
+
+## Round 6 — v2.18.9 roster integrity
+
+Against v2.18.8 (3b1ea20), the expanded suites failed eight of 41
+Rule 5 checks, two of 59 hardening checks and six of 52 Chromium checks.
+These counts include follow-on failures after the first illegal option.
+
+**Audit 10.** An IL return could send a protected pick down in September.
+The regular roster check ends in August and graduation trusted the flag
+without checking placement. The engine now rejects protected manual
+choices before mutating either list. The dialog and delegated choices
+exclude those picks, including designated covers. A retained cover's
+temporary assignment expires on activation. Emergency trims and FA
+signings protect flagged players. Rollover credits active and IL players,
+returns leaked picks to their original farm once, and removes stale
+40-man membership. Repromotions before an old save was made cannot be
+reconstructed from the current lists.
+
+**Audit 13.** A $5.40M release immediately freed $5.40M while the dialog
+promised a charge and the winter market omitted the player. Confirmation
+now explains the actual payroll change. Open winter releases receive one
+listing, including a release after an earlier signing. The earlier deal
+remains in the player's transaction log. Closed markets stay closed.
+Farm and waiver confirmations reflect the same existing payroll policy.
+
+**Results.** Balance 5, hardening 59, import safety 44, international
+calendar 27, Rule 5 41 and traits 20 all passed. Module loading passed
+for 45 scripts and 48 globals. Ten additional Rule 5 runs passed under
+V8 seeds 1–5, 11, 81, 101, 777 and 999. Chromium passed 52/52 with no
+uncaught errors. Scroll restored 700 px and unlocked. Version lockstep
+and diff checks passed. Five seasons (31337, V8 seed 81) completed
+12,150 games without simulation errors or ties. All clubs were generated.
+Android hardware was not tested.

@@ -993,7 +993,7 @@ window.BBGM_OFFSEASON = (function () {
       // a trim and run 27-man rosters into the new season. Configs are
       // rebuilt later in Part B, so a straight demote suffices here.
       while (t.roster.length > 26) {
-        const weakest = t.roster.map((id) => players[id]).filter(Boolean)
+        const weakest = t.roster.map((id) => players[id]).filter(p => p && !p.rule5)
           .sort((a, b) => ROSTER().overall(a) - ROSTER().overall(b))[0];
         if (!weakest) break;
         t.roster.splice(t.roster.indexOf(weakest.id), 1);
@@ -1055,7 +1055,7 @@ window.BBGM_OFFSEASON = (function () {
       const isUser = t.id === state.meta.userTeamId;
       const stalled = (t.minors || [])
         .map((id) => players[id])
-        .filter((p) => p && farmWashout(p));
+        .filter((p) => p && !p.rule5 && farmWashout(p));
       if (isUser) {
         // Recommend, never act: the letter is generated from this list
         // at the calendar tick (main.js reads summary.farmWashouts).
