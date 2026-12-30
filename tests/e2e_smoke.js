@@ -196,6 +196,7 @@ const check = (ok, label) => { console.log((ok ? '✓ ' : '✗ ') + label); ok ?
   await page.evaluate(() => window.BBGM_UI.closeModal());
 
   await require('./browser_recovery')(page, check);
+  await require('./browser_finance')(page, check);
   await require('./browser_storage')(browser, page.url(), check);
   check(pageErrors.length === 0, pageErrors.length ? `PAGE ERRORS: ${pageErrors[0]}` : 'no page errors');
 

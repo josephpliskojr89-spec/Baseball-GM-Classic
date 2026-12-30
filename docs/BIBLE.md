@@ -2619,7 +2619,7 @@ Top-tier international signings often have ceilings comparable to top-of-the-dra
 - Up to 5% over: warning only
 - 5-15% over: small fine + reduced pool next year (-15%)
 - 15-30% over: significant fine + halved pool for 2 years
-- 30%+ over: signing restrictions for 2 years
+- More than 30% over: signing restrictions for 2 years
 
 **Trade for pool space:** Not modeled at launch. (Real MLB allows limited trading of pool space; could be added later.)
 
@@ -5868,6 +5868,28 @@ The UI is the entire experience for the user. The simulation can be brilliant bu
 > without a rotation assignment. Open market listings require available
 > free agents. A closed winter board can record a player since signed to
 > a summer minor-league deal. See round 4 of tests/hostile/REPORT.md.
+
+> **v2.18.8 financial integrity.** A minimum free-agent ask costs $0.74M
+> per year. Meet ask uses that exact total even when an older board shows
+> a rounded figure. The offer and contract retain the minimum. Other bids
+> keep the existing tenths convention. The 105% user payroll test includes
+> full active and IL salaries, net trade cash and the annual cost of standing
+> bids at submission. Each signing checks the current ledger again.
+> AI valuation and extension policy are unchanged.
+>
+> International bids reserve funds only during the first signing phase.
+> The Draft Hub, paid trips and pool trades share this calculation.
+> Replacing a bid releases its prior reservation. Automatic advancement
+> resolves outstanding bids under the real club before switching to AI.
+> Winners are charged once and outbid feedback survives resolution.
+>
+> For the implemented penalty ladder, exact equality stays in the lower
+> tier. Up to 5% over is a warning. Above 5% through 15% cuts the next
+> pool by 15%. Above 15% through 30% halves it. Higher overspends on
+> existing ledgers also incur two classes of signing restrictions.
+> New direct signings stop at 130%. The design notes in §§6.10.4 and
+> 14.6 describe fines and a second halved pool that the engine does not
+> currently charge. This patch leaves those economic rules unchanged.
 
 ### 20.2 Global Navigation
 

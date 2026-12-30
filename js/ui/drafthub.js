@@ -1053,20 +1053,10 @@ window.BBGM_UI_DRAFT = (function () {
     container.appendChild(card);
   }
 
-  function intlBudgetLine(state) {
-    const intl = state.intl;
-    const b = intl.budgets[state.meta.userTeamId] || { pool: 0, spent: 0, restricted: false };
-    // Standing top-tier offers count as committed money in the display.
-    let committed = 0;
-    for (const pid in intl.userOffers || {}) committed += intl.userOffers[pid];
-    const remaining = Math.round((b.pool - b.spent - committed) * 100) / 100;
-    return { b, committed, remaining };
-  }
-
   function renderIntlBudgetCard(container, state) {
     const intl = state.intl;
     const today = state.meta.currentDate;
-    const { b, committed, remaining } = intlBudgetLine(state);
+    const { b, committed, remaining } = INTL().poolRoom(state, state.meta.userTeamId);
     const card = U.el('div', { class: 'card' });
     card.appendChild(U.el('div', { class: 'card-title' }, `${intl.year} International Class`));
     const daysOut = Math.max(0, D.diffDays(today, D.fromYMD(intl.year, 1, 15)));
@@ -1084,7 +1074,7 @@ window.BBGM_UI_DRAFT = (function () {
     // ordinary small budget unless it's named.
     const prev = (state.intlLedger || {})[state.meta.userTeamId];
     if (prev && prev.penaltyMul) {
-      const overPct = prev.pool > 0 ? Math.round(((prev.spent - prev.pool) / prev.pool) * 100) : 0;
+      const overPct = prev.pool > 0 ? Math.round(((prev.spent - prev.pool) / prev.pool) * 10000) / 100 : 0;
       card.appendChild(U.el('p', { style: { 'font-size': '12px', color: 'var(--danger, #f85149)', 'font-weight': '600' } },
         `Overspend penalty active: last class ran ${overPct}% over pool — ` +
         `this class's allotment was ${prev.penaltyMul === 0.5 ? 'HALVED' : 'cut 15%'} by the league office.`));
@@ -1094,7 +1084,7 @@ window.BBGM_UI_DRAFT = (function () {
         'Signing restrictions in effect: nothing over $300K this window (overspend penalty).'));
     } else if (over) {
       card.appendChild(U.el('p', { class: 'muted', style: { 'font-size': '11px' } },
-        'Going over the pool draws league penalties: fines, reduced future pools, and at 30%+ a two-year signing restriction.'));
+        'More than 5% over cuts the next pool by 15%. More than 15% over halves it. The league blocks signings beyond 30% over.'));
     }
     // Targeted looks (0.23.0): the department's travel budget for closer
     // reads on unscouted names — spent from any "??" prospect's card.
@@ -1407,10 +1397,7 @@ window.BBGM_UI_DRAFT = (function () {
             onClick: () => {
               // v2.18.0: standing offers are committed money — the sum of
               // every offer out can't exceed what's left in the pool.
-              const bud = intl.budgets[state.meta.userTeamId] || { pool: 0, spent: 0 };
-              let others = 0;
-              for (const pid in intl.userOffers || {}) if (pid !== p.id) others += intl.userOffers[pid];
-              const room = Math.round((bud.pool - bud.spent - others) * 100) / 100;
+              const room = INTL().poolRoom(state, state.meta.userTeamId, p.id).remaining;
               if (amt(mul) > room + 1e-9) {
                 U.showToast(`Only $${Math.max(0, room).toFixed(2)}M of pool money is uncommitted — withdraw an offer first.`, 'warning', 5000);
                 return true;
@@ -1465,7 +1452,7 @@ window.BBGM_UI_DRAFT = (function () {
       from: `${ut.ownerPerson || ut.ownerName} (Owner)`,
       subject: 'About that international budget…',
       body: `You ran ${pen.overPct}% over the pool. The league office is ` +
-            `${pen.overPct > 15 ? 'HALVING' : 'trimming'} next class's allotment` +
+            `${pen.penaltyMul === 0.5 ? 'HALVING' : 'trimming'} next class's allotment` +
             (pen.restrictedYears ? `, and we're under signing restrictions for ${pen.restrictedYears} classes` : '') +
             `. I'll assume the kid is worth it.`,
     });
@@ -1578,9 +1565,9 @@ window.BBGM_UI_DRAFT = (function () {
       `${recap.signedCount} of 100 prospects signed league-wide. ` +
       `You spent $${recap.userSpent.toFixed(2)}M of your $${recap.userPool.toFixed(1)}M pool` +
       (myPen
-        ? ` — OVER by ${myPen.overPct}%: next class's pool ${myPen.overPct > 15 ? 'HALVED' : 'cut 15%'}` +
+        ? ` — OVER by ${myPen.overPct}%: next class's pool ${(myPen.penaltyMul === 0.5 || myPen.overPct > 15) ? 'HALVED' : 'cut 15%'}` +
           (myPen.restrictedYears ? ` + ${myPen.restrictedYears}-class signing restrictions` : '') + '.'
-        : recap.userSpent > recap.userPool ? ' — over pool; league penalties apply.' : '.')));
+        : recap.userSpent > recap.userPool ? ' — within the 5% warning band.' : '.')));
     container.appendChild(card);
 
     if (recap.userSignings.length) {

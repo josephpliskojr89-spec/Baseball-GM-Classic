@@ -11,7 +11,7 @@ window.BBGM_UI_FRONTOFFICE = (function () {
   function renderFreeAgents(container, state) {
     const players = state.players;
     const userTeam = state.league.teams.find((t) => t.id === state.meta.userTeamId);
-    const payroll = FA().computePayroll(userTeam, players);
+    const payroll = FA().payrollLedger(userTeam, players);
 
     const bar = U.el('div', { class: 'card', style: { padding: '10px 12px', 'margin-bottom': '10px' } });
     bar.appendChild(U.el('div', { class: 'card-title' },
@@ -19,7 +19,7 @@ window.BBGM_UI_FRONTOFFICE = (function () {
         ? `Free Agency — period ${state.faMarket ? state.faMarket.round : 0}/${state.faMarket ? state.faMarket.totalRounds : 8}`
         : 'Free Agents'));
     bar.appendChild(U.el('div', { class: 'muted', style: { 'font-size': '12px' } },
-      `Payroll $${payroll.toFixed(1)}M of $${userTeam.payrollBase}M budget`));
+      `Payroll $${payroll.toFixed(2)}M of $${userTeam.payrollBase}M budget`));
     container.appendChild(bar);
 
     renderTeamNeeds(container, state, userTeam);
@@ -112,7 +112,7 @@ window.BBGM_UI_FRONTOFFICE = (function () {
       const info = U.el('div', { class: 'player-row-info' });
       info.appendChild(U.el('div', { class: 'player-row-name' },
         p.name + (myOffers.has(p.id) ? '  📝' : '')));
-      let meta = `Age ${p.age} • OVR ${U.gradeFor(ROSTER().overall(p))} • asking ${entry.askYears} yr / $${entry.askTotal}M`;
+      let meta = `Age ${p.age} • OVR ${U.gradeFor(ROSTER().overall(p))} • asking ${entry.askYears} yr / $${FA().offerAsk(entry)}M`;
       if (entry.offersThisRound) meta += ` • ${entry.offersThisRound} team${entry.offersThisRound > 1 ? 's' : ''} in`;
       const metaEl = U.el('div', { class: 'player-row-meta' }, meta);
       if (fillsNeed(needSet, p)) {
@@ -130,10 +130,11 @@ window.BBGM_UI_FRONTOFFICE = (function () {
   function showFAModal(state, entry) {
     const p = state.players[entry.playerId];
     const market = state.faMarket;
+    const ask = FA().offerAsk(entry);
     const myOffer = market.userOffers.find((o) => o.playerId === p.id);
     const body = U.el('div');
     const lines = [
-      `Asking: ${entry.askYears} yr / $${entry.askTotal}M ($${entry.askAAV}M AAV)`,
+      `Asking: ${entry.askYears} yr / $${ask}M ($${entry.askAAV}M AAV)`,
     ];
     const prefs = FA().prefsText(entry);
     if (prefs) lines.push(`Word is he ${prefs}.`);
@@ -147,18 +148,19 @@ window.BBGM_UI_FRONTOFFICE = (function () {
     const offerBtn = (label, years, total) => ({
       label, kind: 'primary',
       onClick: () => {
-        const err = FA().makeUserOffer(state, p.id, years, Math.round(total * 10) / 10);
+        const err = FA().makeUserOffer(state, p.id, years, total);
         if (err) { U.showToast(err, 'danger', 4500); return true; }
+        const submitted = market.userOffers.find(o => o.playerId === p.id);
         window.BBGM_STATE.set(state);
-        U.showToast(`Offer in: ${years} yr / $${(Math.round(total * 10) / 10)}M for ${p.name}.`, 'success');
+        U.showToast(`Offer in: ${years} yr / $${submitted.total}M for ${p.name}.`, 'success');
         window.BBGM_MAIN.refresh();
         return true;
       },
     });
     const actions = [
-      offerBtn(`Meet ask (${entry.askYears}y/$${entry.askTotal}M)`, entry.askYears, entry.askTotal),
-      offerBtn(`Lowball −15%`, entry.askYears, entry.askTotal * 0.85),
-      offerBtn(`Blow away +20%`, entry.askYears, entry.askTotal * 1.2),
+      offerBtn(`Meet ask (${entry.askYears}y/$${ask}M)`, entry.askYears, ask),
+      offerBtn(`Lowball −15%`, entry.askYears, ask * 0.85),
+      offerBtn(`Blow away +20%`, entry.askYears, ask * 1.2),
     ];
     if (myOffer) {
       actions.push({
@@ -658,12 +660,12 @@ window.BBGM_UI_FRONTOFFICE = (function () {
     // Live payroll impact of the money in this deal (0.36.0).
     const netCash = (draft.cashGive || 0) - (draft.cashGet || 0);
     if (netCash !== 0) {
-      const payroll = FA().computePayroll(userTeam, players);
+      const payroll = FA().payrollLedger(userTeam, players);
       cashRow.appendChild(U.el('p', {
         style: { 'font-size': '12px', 'font-weight': '600', 'margin-top': '4px',
           color: netCash > 0 ? 'var(--danger, #e25c5c)' : 'var(--success, #3fb950)' },
       }, `Payroll impact: ${netCash > 0 ? '+' : '−'}$${Math.abs(netCash)}M this season ` +
-         `($${payroll.toFixed(1)}M now, $${(payroll + netCash).toFixed(1)}M after)`));
+         `($${payroll.toFixed(2)}M now, $${(payroll + netCash).toFixed(2)}M after)`));
     }
     container.appendChild(cashRow);
 
@@ -1171,10 +1173,10 @@ window.BBGM_UI_FRONTOFFICE = (function () {
     container.appendChild(head);
 
     // ---- Player payroll ----
-    const payroll = FA.computePayroll(team, players);
+    const payroll = FA.payrollLedger(team, players);
     const pc = U.el('div', { class: 'card', style: { 'margin-bottom': '10px' } });
     pc.appendChild(U.el('div', { class: 'card-title' }, 'Player Payroll'));
-    pc.appendChild(ledgerRow('Committed', `$${payroll.toFixed(1)}M of $${team.payrollBase}M`));
+    pc.appendChild(ledgerRow('Committed', `$${payroll.toFixed(2)}M of $${team.payrollBase}M`));
     pc.appendChild(budgetBar(payroll, team.payrollBase));
     if (team.tradeCash && ((team.tradeCash.out || 0) || (team.tradeCash.in || 0))) {
       if (team.tradeCash.out) pc.appendChild(ledgerRow('Cash sent in trades', `+$${team.tradeCash.out.toFixed(1)}M`, { muted: true }));

@@ -405,7 +405,7 @@ window.BBGM_UI_DASHBOARD = (function () {
               date: { ...state.meta.currentDate },
               body: `You non-tender <strong>${result.player.name}</strong> — ` +
                     `he joins the free-agent market` +
-                    (result.entry ? ` seeking ${result.entry.askYears} yr / $${result.entry.askTotal}M` : '') + `.`,
+                    (result.entry ? ` seeking ${result.entry.askYears} yr / $${window.BBGM_FA.offerAsk(result.entry)}M` : '') + `.`,
             });
             window.BBGM_STATE.set(state);
             U.showToast(`${result.player.name} non-tendered.`, 'info');

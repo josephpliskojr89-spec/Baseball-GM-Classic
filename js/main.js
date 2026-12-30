@@ -3389,7 +3389,7 @@ window.BBGM_MAIN = (function () {
           state.news.push({
             date,
             body: `<strong>${p.name}</strong>'s contract expired — he's a free agent seeking ` +
-                  `${e.askYears} yr / $${e.askTotal}M.`,
+                  `${e.askYears} yr / $${window.BBGM_FA.offerAsk(e)}M.`,
           });
         }
       }

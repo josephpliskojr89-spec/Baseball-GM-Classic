@@ -528,7 +528,7 @@ window.BBGM_INTL = (function () {
     if (looks.extraRemaining <= 0) return { ok: false, reason: 'The department is at its travel limit for this class.' };
     const b = intl.budgets[state.meta.userTeamId];
     const cost = looks.nextExtraCost;
-    if (!b || b.pool - b.spent < cost) return { ok: false, reason: 'Not enough pool money left.' };
+    if (!b || poolRoom(state, state.meta.userTeamId).remaining < cost) return { ok: false, reason: 'Not enough pool money left.' };
     b.pool = Math.round((b.pool - cost) * 100) / 100;
     intl.tripSpend = Math.round(((intl.tripSpend || 0) + cost) * 100) / 100;
     const ledger = second ? 'userSecondLooks' : 'userLooks';
@@ -652,6 +652,21 @@ window.BBGM_INTL = (function () {
 
   // ---- Window resolution (14.3) ---------------------------------------------
 
+  // Reserve live bids for trips, trades and new offers. During resolution
+  // the winning bonus moves into spent, so auctions use remainingFor instead.
+  function poolRoom(state, teamId, replacingId) {
+    const intl = state.intl;
+    const b = intl.budgets[teamId] || { pool: 0, spent: 0 };
+    let committed = 0;
+    if (teamId === state.meta.userTeamId && intl.phase === 'window' && intl.windowStep === 1) {
+      for (const [id, amount] of Object.entries(intl.userOffers || {})) {
+        if (id !== replacingId) committed += Math.round(amount * 100);
+      }
+    }
+    const remaining = Math.round(b.pool * 100) - Math.round(b.spent * 100) - committed;
+    return { b, committed: committed / 100, remaining: remaining / 100 };
+  }
+
   function remainingFor(intl, teamId) {
     const b = intl.budgets[teamId];
     return b ? Math.max(0, b.pool - b.spent) : 0;
@@ -726,7 +741,8 @@ window.BBGM_INTL = (function () {
         // as every AI bid is (hostile QA: "blow him away" on all ten top
         // names with a $6M pool won them all).
         const userRemaining = remainingFor(intl, state.meta.userTeamId);
-        bids.push({ teamId: state.meta.userTeamId, amount: Math.min(userOffer, Math.max(0, userRemaining)), user: true });
+        const amount = Math.min(userOffer, Math.round(userRemaining * 100) / 100);
+        if (amount > 0) bids.push({ teamId: state.meta.userTeamId, amount, user: true });
       }
       for (const t of state.league.teams) {
         if (t.id === state.meta.userTeamId) continue;
@@ -763,6 +779,9 @@ window.BBGM_INTL = (function () {
       results.push({ ...signProspect(state, pid, win.teamId, win.amount),
         user: !!win.user, bidders: bids.length, userOffer: userOffer || null });
     }
+    // Winning and losing bids are now historical. Results retain the
+    // original offer for outbid feedback. Spent already includes wins.
+    intl.userOffers = {};
     intl.windowStep = 2;
     return results;
   }
@@ -842,10 +861,15 @@ window.BBGM_INTL = (function () {
     // for a one-time penalty.
     const b = intl.budgets[userTeamId];
     const bonus = Math.round(p.ask * 100) / 100;
-    if (b && b.spent + bonus > b.pool * 1.30 + 1e-9) {
+    if (b && exceedsPool(b.spent + bonus, b.pool, 30)) {
       return { error: `The league office blocks it — $${(b.spent + bonus).toFixed(2)}M would run more than 30% over your $${b.pool.toFixed(1)}M pool.` };
     }
     return { signing: signProspect(state, prospectId, userTeamId, bonus) };
+  }
+
+  // Compare in $10,000 units. Equality stays in the lower tier (§6.10.4).
+  function exceedsPool(spent, pool, percent) {
+    return Math.round(spent * 100) * 100 > Math.round(pool * 100) * (100 + percent);
   }
 
   // Overspend penalties (6.10.4), assessed when the window closes. The
@@ -859,13 +883,14 @@ window.BBGM_INTL = (function () {
     const penalties = [];
     for (const t of state.league.teams) {
       const b = intl.budgets[t.id];
-      const overPct = b.pool > 0 ? (b.spent - b.pool) / b.pool : 0;
+      const over = pct => b.pool > 0 && exceedsPool(b.spent, b.pool, pct);
       let penaltyMul = null, restrictedYears = 0;
-      if (overPct > 0.30) { restrictedYears = 2; penaltyMul = 0.5; }
-      else if (overPct > 0.15) { penaltyMul = 0.5; }
-      else if (overPct > 0.05) { penaltyMul = 0.85; }
+      if (over(30)) { restrictedYears = 2; penaltyMul = 0.5; }
+      else if (over(15)) { penaltyMul = 0.5; }
+      else if (over(5)) { penaltyMul = 0.85; }
       if (penaltyMul || restrictedYears) {
-        penalties.push({ teamId: t.id, overPct: Math.round(overPct * 100), restrictedYears });
+        const overPct = Math.round((b.spent - b.pool) * 10000 / b.pool) / 100;
+        penalties.push({ teamId: t.id, overPct, penaltyMul, restrictedYears });
       }
       const prevRestricted = (state.intlLedger[t.id] && state.intlLedger[t.id].restrictedYears) || 0;
       state.intlLedger[t.id] = {
@@ -919,7 +944,7 @@ window.BBGM_INTL = (function () {
       state.news.push({
         date,
         body: `<strong>League office:</strong> your international program ran ${userPen.overPct}% over pool. ` +
-              `Next class's allotment is ${userPen.overPct > 15 ? 'HALVED' : 'cut 15%'}` +
+              `Next class's allotment is ${userPen.penaltyMul === 0.5 ? 'HALVED' : 'cut 15%'}` +
               (userPen.restrictedYears
                 ? `, with signing restrictions for ${userPen.restrictedYears} classes (nothing over $300K)` : '') + '.',
       });
@@ -938,6 +963,9 @@ window.BBGM_INTL = (function () {
   function autoRunWindow(state) {
     const intl = openWindow(state, { force: true });
     if (!intl || intl.phase !== 'window') return intl && intl.recap;
+    // Resolve an explicit bid under its real owner before the automatic
+    // passes temporarily remove the user (who has no budget as __none__).
+    if (intl.windowStep === 1 && Object.keys(intl.userOffers || {}).length) advanceWindow(state);
     // Let the user's team compete in the AI passes.
     const userTeamId = state.meta.userTeamId;
     const realUser = userTeamId;
@@ -1122,7 +1150,7 @@ window.BBGM_INTL = (function () {
     generateClass, ensureClass, windowPending, rankBoard,
     signingYearFor, repinClassBirthdates,
     openWindow, advanceWindow, userSign, autoRunWindow, closeWindow,
-    unsignedBoard, remainingFor, computeBudgets,
+    unsignedBoard, remainingFor, poolRoom, computeBudgets,
     rollOffseasonEvents,
     REGIONS, regionOf, regionLabel, regionStrengths, buyExtraLook, pickHunch,
   };

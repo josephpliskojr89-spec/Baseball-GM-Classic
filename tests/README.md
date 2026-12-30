@@ -102,3 +102,18 @@ after a summer signing, delayed native writes, legacy-only storage and
 failed deletion and replacement. Hardening checks ownership both when
 bidding and at resolution. The scroll probe compares the restored position
 to the click-time offset and exits nonzero on a lock or restore failure.
+
+## v2.18.8 financial integrity
+
+Run the seven Node suites, both browser commands and lockstep as above.
+The smoke runner includes `browser_finance.js` in the disposable recovery
+league. It clicks Meet ask for one to three years, compares the listing,
+button, stored offer and confirmation, and checks a stale international
+bid in a prior-version window.
+
+`hardening_test.js` exercises one- through five-year minimum contracts,
+IL salaries, trade cash, exact payroll equality and stale withdrawals.
+International checks include a won and a lost auction, paid trips, pool
+trades, automatic advancement, zero remaining funds and direct signing
+at 130%. The penalty matrix checks $0.01M below, at and above each of
+5%, 15% and 30% for seven pool sizes. See hostile/REPORT.md round 5.

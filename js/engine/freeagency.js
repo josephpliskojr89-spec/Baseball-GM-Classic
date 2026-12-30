@@ -17,7 +17,12 @@ window.BBGM_FA = (function () {
 
   // ---- Payroll ---------------------------------------------------------
 
+  // Keep the existing rounded figure for AI valuation and extensions.
   function computePayroll(team, players) {
+    return Math.round(payrollLedger(team, players) * 10) / 10;
+  }
+
+  function payrollLedger(team, players) {
     let total = 0;
     for (const id of team.roster.concat(team.il || [])) {
       const p = players[id];
@@ -29,7 +34,7 @@ window.BBGM_FA = (function () {
     if (team.tradeCash) {
       total += (team.tradeCash.out || 0) - (team.tradeCash.in || 0);
     }
-    return Math.round(total * 10) / 10;
+    return total;
   }
 
   // ---- Asking price (16.4) ----------------------------------------------
@@ -330,13 +335,13 @@ window.BBGM_FA = (function () {
         // room — the stale offer then signed the club over budget. The
         // same rule as makeUserOffer, against today's books; an offer
         // that no longer fits is withdrawn and the rivals' bids stand.
-        const payrollNow = computePayroll(userTeam, players);
+        const payrollNow = payrollLedger(userTeam, players);
         const aavNow = contractAAV(userOffer.total, userOffer.years);
         if (overBudget(payrollNow + aavNow, userTeam.payrollBase)) {
           market.userOffers = market.userOffers.filter((o) => o.playerId !== userOffer.playerId);
           if (!market.withdrawn) market.withdrawn = [];
           market.withdrawn.push({ playerId: entry.playerId, round: market.round, years: userOffer.years,
-            total: userOffer.total, aav: aavNow, payroll: Math.round(payrollNow * 10) / 10, cap: userTeam.payrollBase });
+            total: userOffer.total, aav: aavNow, payroll: Math.round(payrollNow * 100) / 100, cap: userTeam.payrollBase });
         } else {
           const u = userOffer.total * prefMultiplier(state, entry, userTeam);
           if (u > bestUtility) {
@@ -379,6 +384,16 @@ window.BBGM_FA = (function () {
     return committed > base * 1.05 + 1e-9; // tolerate floating-point noise at equality
   }
 
+  // Tenths cannot express a minimum deal. Older market boards can
+  // round its total either up or down, even changing the implied AAV.
+  function minimumTotal(years) {
+    return 74 * years / 100;
+  }
+
+  function offerAsk(entry) {
+    return entry.askAAV === 0.74 ? minimumTotal(entry.askYears) : entry.askTotal;
+  }
+
   function contractAAV(total, years) {
     return Math.max(0.74, Math.round(total / years * 10) / 10);
   }
@@ -388,7 +403,7 @@ window.BBGM_FA = (function () {
     // to half the ask, which could ink a sub-$0.74M salary. No NABL
     // contract pays below the minimum.
     const aav = contractAAV(total, years);
-    total = Math.round(aav * years * 10) / 10;
+    total = Math.round(aav * years * 100) / 100;
     p.contract = { years, annualSalary: aav, totalValue: total, signedAt: 'FA' };
     p.teamId = team.id;
     p.acquiredVia = { type: 'fa', year: state.meta.currentDate.year };
@@ -462,8 +477,9 @@ window.BBGM_FA = (function () {
     const shape = contractShapeError(years, total);
     if (shape) return shape;
     const userTeam = state.league.teams.find((t) => t.id === state.meta.userTeamId);
-    const payroll = computePayroll(userTeam, state.players);
-    total = Math.round(total * 10) / 10;
+    const payroll = payrollLedger(userTeam, state.players);
+    const minimum = minimumTotal(years);
+    total = total <= minimum + 1e-9 ? minimum : Math.max(minimum, Math.round(total * 10) / 10);
     const aav = contractAAV(total, years);
     // 0.51.0: scouting/staff bill against opsBase now — the payroll
     // budget is all player money.
@@ -475,8 +491,8 @@ window.BBGM_FA = (function () {
       .reduce((sum, o) => sum + contractAAV(o.total, o.years), 0);
     const cap = userTeam.payrollBase;
     if (overBudget(payroll + standing + aav, cap)) {
-      return `That offer would blow the payroll budget ($${payroll.toFixed(1)}M on the books` +
-        (standing ? ` + $${standing.toFixed(1)}M in standing offers` : '') +
+      return `That offer would blow the payroll budget ($${payroll.toFixed(2)}M on the books` +
+        (standing ? ` + $${standing.toFixed(2)}M in standing offers` : '') +
         ` of $${cap.toFixed(0)}M).`;
     }
     market.userOffers = market.userOffers.filter((o) => o.playerId !== playerId);
@@ -769,7 +785,7 @@ window.BBGM_FA = (function () {
 
   return {
     TOTAL_ROUNDS,
-    computePayroll, askingPrice, neverPlayedMLB, prefsText, prefMultiplier,
+    computePayroll, payrollLedger, offerAsk, askingPrice, neverPlayedMLB, prefsText, prefMultiplier,
     rollPreferences, // exported as a test seam (v2.16.0 trait behavior)
     releaseToPool, buildMarket, addMarketEntry, availableForBid, resolveRound,
     makeUserOffer, withdrawUserOffer, signMidSeason, aiMidSeasonTick,

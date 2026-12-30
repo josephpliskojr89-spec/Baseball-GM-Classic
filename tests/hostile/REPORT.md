@@ -265,3 +265,43 @@ failure, physical Android and Auto Backup remain unverified. Older tabs
 running pre-revision code cannot enforce the new browser checks. Audit
 items 8–15 remain separate work, including the minimum-offer dialog,
 payroll precision, Rule 5 demotions and international accounting.
+
+## Round 5 — v2.18.8 financial integrity
+
+The final regression set against v2.18.7 (915175b) produced 15 failures
+in 56 hardening checks and four failures in 44 Chromium checks. The
+first payroll fixture accidentally drew from a depleted roster. The
+corrected fixture asserts its 25 salaries total $103.24M and reproduced
+the defect on the unchanged baseline.
+
+- Audit 8. Rounding before validation turned the $0.74M button into a
+  $0.7M bid. Rounded multi-year asks could also raise the signed salary.
+  The dialog now uses the precise minimum, submits the raw amount and
+  confirms the stored bid. Minimum totals survive contract creation.
+- Audit 9. Rounding $103.24M down to $103.2M allowed $103.98M against
+  a $103.95M ceiling. Submission and resolution now use the full ledger.
+  An exact-cap bid stays legal. A $0.01M increase withdraws it.
+- Audit 11. Won and lost bids remained committed. Settlement preserves
+  feedback and clears those bids. Older windows count only live offers.
+  With $4.70M spent from $6M, $1.30M remains.
+- Audit 12. Floating-point comparisons changed penalty tiers by pool
+  size. Integer comparisons now keep equality in the lower tier under
+  §6.10.4. News and owner mail use the assessed factor, avoiding a wrong
+  cut just above 15%. All 63 threshold cases passed.
+
+Related reproductions showed that $5.90M pending on a $6M pool still
+allowed a $0.20M trip or $0.25M pool transfer. Both now check uncommitted
+money. Automatic resolution with pending offers previously read a missing
+budget after changing the user ID. Explicit bids now resolve first. An
+exhausted legacy pool could also win a player for zero. A zero bid no
+longer enters the auction.
+
+**Results.** All seven Node suites passed. Balance 5, hardening 56, import
+safety 44, international calendar 27, Rule 5 31, traits 20, module load
+45 scripts and 48 globals. Chromium passed 44/44 without uncaught page
+errors. Scroll restored 700 px and unlocked. Version lockstep and diff
+checks passed. The five-season run (31337, V8 seed 81) completed 12,150
+games with zero simulation errors or ties. It preceded the final zero-bid
+guard, covered separately by the final suite. The observatory counted
+two current 80-grade tools against a reference band of 4–18. No tuning
+was attempted. Android hardware was not tested.

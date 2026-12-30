@@ -527,8 +527,8 @@ window.BBGM_TRADES = (function () {
     const to = intl.budgets[toId];
     if (!from || !to) return 'no pool ledger for that club';
     if (to.restricted) return 'a club under signing restrictions can\'t acquire pool space';
-    const remaining = Math.round((from.pool - from.spent) * 100) / 100;
-    if (amount > remaining) return `only $${remaining.toFixed(2)}M of unspent pool is available on that side`;
+    const remaining = Math.max(0, window.BBGM_INTL.poolRoom(state, fromId).remaining);
+    if (amount > remaining) return `only $${remaining.toFixed(2)}M of uncommitted pool is available on that side`;
     // Back-compat: budgets built before 0.36.0 carry no base/acquired —
     // treat the current pool as the base the first time it matters.
     if (to.base == null) to.base = to.pool;
@@ -663,7 +663,7 @@ window.BBGM_TRADES = (function () {
       const move = (fromId, toId, amt) => {
         const from = budgets[fromId], to = budgets[toId];
         if (!from || !to || !amt) return;
-        const x = Math.min(amt, Math.max(0, from.pool - from.spent));
+        const x = Math.min(amt, Math.max(0, window.BBGM_INTL.poolRoom(state, fromId).remaining));
         from.pool = Math.round((from.pool - x) * 100) / 100;
         to.pool = Math.round((to.pool + x) * 100) / 100;
         if (to.base == null) to.base = to.pool - x;

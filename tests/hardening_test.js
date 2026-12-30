@@ -135,6 +135,36 @@ const user = league.teams[0], rival = league.teams[1];
     check(!offer(0, 1, 0.74) && FA.resolveRound(s).length === 1 &&
       s.players[pool[0].id].contract.annualSalary === 0.74, 'league minimum survives offer normalization');
   }
+  for (const years of [1, 2, 3, 4, 5]) {
+    const { s, offer } = bidding(0);
+    const minimum = 74 * years / 100;
+    const placed = !offer(0, years, minimum) && s.faMarket.userOffers[0].total === minimum;
+    const rejected = !!offer(0, years, minimum - 0.01);
+    FA.resolveRound(s);
+    const c = s.players[pool[0].id].contract;
+    check(placed && rejected && c?.annualSalary === 0.74 && c.totalValue === minimum,
+      'minimum salary, bid and contract total agree for ' + years + ' years');
+  }
+  {
+    const { s, club, offer } = bidding(0);
+    const ids = s.league.teams.find(t => t.roster.length >= 25).roster.splice(0, 25);
+    club.roster = ids.slice(0, 24);
+    club.il = ids.slice(24);
+    ids.forEach((id, i) => { s.players[id].contract = { annualSalary: i < 23 ? 4 : i === 23 ? 10.5 : 0.74 }; });
+    check(ids.length === 25 && Math.abs(ids.reduce((n, id) => n + s.players[id].contract.annualSalary, 0) - 103.24) < 1e-9,
+      'payroll fixture has 23 × 4, 10.50 and 0.74');
+    check(!!offer(0, 1, 0.74), '103.24 including IL plus 0.74 exceeds 103.95');
+    club.tradeCash.in = 0.03;
+    const placed = !offer(0, 1, 0.74);
+    club.tradeCash.out = 0.01;
+    check(placed && !FA.resolveRound(s).length && s.faMarket.withdrawn?.length === 1 && s.faMarket.withdrawn[0].payroll === 103.22,
+      'exact cap with trade cash is legal, 0.01 increase withdraws at resolution');
+  }
+  {
+    const { s, offer } = bidding(102.47);
+    check(!offer(0, 1, 0.74) && !offer(1, 1, 0.74) && FA.resolveRound(s).length === 2,
+      'two minimum offers sign at exact 103.95 cap');
+  }
   const bad = [[0, 10], [99, 100], [2.5, 10], [1, Infinity], [1, NaN], [1, -5], [3, 1]];
   const refused = bad.filter(([y, t]) => FA.makeUserOffer(state, pool[0].id, y, t) !== null).length;
   check(refused === bad.length, `garbage FA offers refused (${refused}/${bad.length}: years 0/99/2.5, Infinity/NaN/negative, sub-minimum)`);
@@ -211,6 +241,84 @@ const user = league.teams[0], rival = league.teams[1];
   INTL.openWindow(state);
   check(state.intl.phase === 'window' && state.intl.windowStep === 1, 'window opens on signing day');
   const top = state.intl.board[0];
+  {
+    const s = JSON.parse(JSON.stringify(state));
+    const i = s.intl, second = i.board[1];
+    for (const t of s.league.teams) i.budgets[t.id].restricted = t.id !== user.id && t.id !== rival.id;
+    Object.assign(i.budgets[user.id], { pool: 6, spent: 0 });
+    i.budgets[rival.id].pool = 1;
+    i.prospects[top].ask = 1;
+    i.prospects[second].ask = 4.7;
+    i.userOffers = { [top]: 0.1, [second]: 4.7 };
+    const random = Math.random;
+    let results;
+    try {
+      Math.random = () => { Math.random = random; return 0; }; // rival enters first auction
+      results = INTL.advanceWindow(s).results;
+    } finally { Math.random = random; }
+    check(results.some(r => r.prospectId === top && !r.user && r.userOffer === 0.1) &&
+      results.some(r => r.prospectId === second && r.user && r.userOffer === 4.7) &&
+      i.budgets[user.id].spent === 4.7 && !Object.keys(i.userOffers).length,
+      'won and lost bids clear together, retaining feedback and charging only the winner');
+  }
+  {
+    const s = JSON.parse(JSON.stringify(state));
+    const i = s.intl;
+    const budget = i.budgets[user.id];
+    Object.assign(budget, { pool: 6, spent: 0 });
+    i.userLooks = i.board.slice(1, 1 + W.BBGM_SCOUT.targetedLooks(s, 'intl').budget);
+    i.userOffers[top] = 5.9;
+    const probe = JSON.parse(JSON.stringify(s));
+    check(!INTL.buyExtraLook(probe, i.board[12]).ok && probe.intl.budgets[user.id].pool === 6,
+      'paid trip cannot spend standing bids');
+    check(!!TR.poolTradeBlocker(s, user.id, rival.id, 0.25) &&
+      !TR.poolTradeBlocker(s, user.id, rival.id, 0.1), 'only uncommitted pool space can be traded');
+    i.userOffers[top] = 5.8;
+    check(INTL.buyExtraLook(s, i.board[12]).ok && budget.pool === 5.8,
+      'paid trip can spend exactly the uncommitted balance');
+    for (const t of s.league.teams) i.budgets[t.id].restricted = t.id !== user.id;
+    let recap;
+    try { recap = INTL.autoRunWindow(s); } catch (e) { console.log(e.message); }
+    check(s.meta.userTeamId === user.id && recap?.userSignings.some(x => x.prospectId === top && x.bonus === 5.8),
+      'automatic window honors pending bids before AI takes over');
+  }
+  {
+    // A legacy save may have spent the rest of its pool on a trip
+    // with bids outstanding. A clamped zero bid cannot win a player.
+    const s = JSON.parse(JSON.stringify(state));
+    for (const t of s.league.teams) s.intl.budgets[t.id].restricted = t.id !== user.id;
+    s.intl.budgets[user.id].pool = 0;
+    s.intl.userOffers[top] = 1;
+    INTL.advanceWindow(s);
+    check(!s.intl.signings.some(x => x.prospectId === top), 'exhausted pool cannot win a zero-dollar signing');
+  }
+  {
+    const s = JSON.parse(JSON.stringify(state));
+    s.intl.windowStep = 2;
+    Object.assign(s.intl.budgets[user.id], { pool: 4, spent: 5, restricted: false });
+    s.intl.prospects[top].ask = 0.21;
+    const blocked = INTL.userSign(s, top).error;
+    s.intl.prospects[top].ask = 0.20;
+    check(blocked && INTL.userSign(s, top).signing && s.intl.budgets[user.id].spent === 5.2,
+      'direct signing allows 130% and refuses one unit beyond');
+  }
+  for (const threshold of [5, 15, 30]) {
+    const failures = [];
+    for (const pool of [4, 5, 6, 7, 8, 9, 10]) for (const delta of [-1, 0, 1]) {
+      const spent = (pool * (100 + threshold) + delta) / 100;
+      const s = { meta: state.meta, league: { teams: [user] }, news: [],
+        intl: { year: 2027, signings: [], budgets: { [user.id]: { pool, spent } } } };
+      INTL.closeWindow(s);
+      const ledger = s.intlLedger[user.id];
+      const pct = threshold + delta / pool;
+      const factor = pct > 15 ? 0.5 : pct > 5 ? 0.85 : null;
+      if (ledger.penaltyMul !== factor || ledger.restrictedYears !== (pct > 30 ? 2 : 0) ||
+          (factor && !s.news.some(n => n.body.includes(factor === 0.5 ? 'HALVED' : 'cut 15%')))) {
+        failures.push([pool, spent]);
+      }
+    }
+    check(!failures.length, 'international penalties and news at ' + threshold + '% ± $0.01M: ' + JSON.stringify(failures));
+  }
   const r1 = INTL.userSign(state, top);
   check(!!r1.error, 'step-1 direct signing of a top name is refused');
   // Bid clamp: an absurd user bid is bounded by the remaining pool at resolution.
