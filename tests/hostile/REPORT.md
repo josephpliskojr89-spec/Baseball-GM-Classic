@@ -338,3 +338,37 @@ uncaught errors. Scroll restored 700 px and unlocked. Version lockstep
 and diff checks passed. Five seasons (31337, V8 seed 81) completed
 12,150 games without simulation errors or ties. All clubs were generated.
 Android hardware was not tested.
+
+## Round 7 — v2.18.10 infrastructure
+
+**Audit 14.** On v2.18.9 (0715ac0), the worker activation callback
+deleted another app's cache in both the Node fixture and Chromium.
+The browser probe passed four of five checks. Cleanup now recognizes
+only this game's versioned names. Static and offline navigation reads
+also specify the active cache, so an earlier foreign cache containing
+the same URL cannot supply either response. The Node test also covers a
+failed precache and a similar but unrelated cache name.
+
+**Audit 15.** The league loader and mint probe failed with ENOENT on a
+checkout outside the original author's directory. Both loaders and the
+instrumented harness now resolve their source paths from the script.
+The shared Playwright setup serves only on loopback. The new read-only
+workflow tests pushes, pull requests and manual runs independently of
+Android packaging.
+
+**Local verification.** The workflow's Node commands passed all nine
+suites with V8 seed 31337 on Node 24.22.3. The seven prior suites covered
+196 counted checks plus module loading (45 scripts and 48 globals).
+Service worker and portability checks passed. The instrumented harness
+completed 2,430 games without errors or ties from outside the checkout.
+The hostile browser loader opened a new game with system Chromium.
+Playwright 1.62.1 with its own Chromium headless shell passed 57/57,
+including the offline launch. The scroll probe restored 700 px and
+unlocked. Both reported zero uncaught errors. Lockstep passed.
+
+The workflow YAML was parsed and its shell steps syntax-checked locally.
+The hosted jobs and hosted dependency setup have not run. A control
+run with seed 11 reproduced round 3's international gap (1.7 versus the
+1.5 guard), continued through all nine suites and exited 1 as required.
+The original threshold remains in force. Physical devices and updates
+of an installed production PWA were not exercised.

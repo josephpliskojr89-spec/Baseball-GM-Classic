@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const ROOT = '/home/user/Baseball-GM-Classic';
+const ROOT = path.resolve(__dirname, '../..');
 const CACHE = path.join(__dirname, 'cache');
 const files = [
   'js/data/constants.js', 'js/data/name_pools.js', 'js/data/intl_name_pools.js',

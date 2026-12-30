@@ -6,52 +6,18 @@
 // lives in the repo so that never happens again. Every release adds
 // its checks here.
 //
-// Needs playwright resolvable (npm i playwright anywhere +
-// NODE_PATH=<there>/node_modules, or a local install); the browser
-// binary is found under /opt/pw-browsers automatically.
+// Browser setup and the optional CHROME_BIN override are in tests/README.md.
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const http = require('http');
 const ROOT = path.join(__dirname, '..');
-
-let chromium;
-try { ({ chromium } = require('playwright')); } catch (e) {
-  console.error('✗ playwright not resolvable — npm i playwright and set NODE_PATH to its node_modules');
-  process.exit(2);
-}
-
-function findChrome() {
-  if (process.env.CHROME_BIN) return process.env.CHROME_BIN;
-  const base = process.env.PLAYWRIGHT_BROWSERS_PATH || '/opt/pw-browsers';
-  for (const d of fs.readdirSync(base)) {
-    if (!d.startsWith('chromium')) continue;
-    for (const cand of [path.join(base, d, 'chrome-linux', 'chrome'), path.join(base, d, 'chrome-linux64', 'chrome'), path.join(base, d, 'chrome')]) {
-      if (fs.existsSync(cand)) return cand;
-    }
-  }
-  return null;
-}
-
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
-  '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
-const server = http.createServer((req, res) => {
-  const url = req.url.split('?')[0];
-  const file = path.join(ROOT, url === '/' ? 'index.html' : url.slice(1));
-  if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
-    res.writeHead(404); res.end('not found'); return;
-  }
-  res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
-  res.end(fs.readFileSync(file));
-});
+const { startBrowser } = require('./browser_runtime');
 
 let pass = 0, fail = 0;
 const check = (ok, label) => { console.log((ok ? '✓ ' : '✗ ') + label); ok ? pass++ : fail++; };
 
 (async () => {
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const port = server.address().port;
-  const browser = await chromium.launch({ executablePath: findChrome() });
+  const { browser, server, port } = await startBrowser();
   const page = await browser.newPage();
   const pageErrors = [];
   page.on('pageerror', (e) => pageErrors.push(String(e)));
@@ -199,6 +165,7 @@ const check = (ok, label) => { console.log((ok ? '✓ ' : '✗ ') + label); ok ?
   await require('./browser_finance')(page, check);
   await require('./browser_roster')(browser, page.url(), check);
   await require('./browser_storage')(browser, page.url(), check);
+  await require('./browser_cache')(browser, page.url(), check);
   check(pageErrors.length === 0, pageErrors.length ? `PAGE ERRORS: ${pageErrors[0]}` : 'no page errors');
 
   await browser.close();

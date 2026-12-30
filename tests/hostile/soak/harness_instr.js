@@ -15,7 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const ROOT = '/home/user/Baseball-GM-Classic';
+const ROOT = path.resolve(__dirname, '../../..');
 const files = [
   'js/data/constants.js',
   'js/data/name_pools.js',
@@ -378,7 +378,7 @@ const seasonsArg = Math.max(1, parseInt(process.argv[3] || '1', 10));
 // Observatory (re-founding phase 1, bible §22.6): capture the era line,
 // archetype census, and WAR-lite at each season's end — BEFORE rollover
 // prunes retiree stats — and print the drift report at process end.
-const OBS = require('/home/user/Baseball-GM-Classic/tools/observatory');
+const OBS = require('../../../tools/observatory');
 const obsRows = [];
 // Prospect-outcome tracking (§23.9, cone phase 1): peak-OVR ledger for
 // every drafted/signed entrant, classified at maturity by entry rank.

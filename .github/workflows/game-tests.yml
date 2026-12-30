@@ -1,0 +1,58 @@
+name: Game regression tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: V8 random seed for the Node suites
+        default: '31337'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: node tools/version_lockstep.js
+      - name: Run every Node suite
+        env:
+          TEST_SEED: ${{ inputs.seed || '31337' }}
+        shell: bash
+        run: |
+          [[ "$TEST_SEED" =~ ^[1-9][0-9]{0,8}$ ]] || { echo 'Expected a positive seed of up to nine digits'; exit 1; }
+          node --version
+          failed=0
+          for suite in tests/*_test.js; do
+            echo "node --random-seed=$TEST_SEED $suite"
+            node --random-seed="$TEST_SEED" "$suite" || failed=1
+          done
+          exit "$failed"
+
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Install isolated browser dependencies
+        run: |
+          npm install --prefix "$RUNNER_TEMP/game" --ignore-scripts --no-package-lock --no-save --no-fund --no-audit playwright@1.62.1
+          "$RUNNER_TEMP/game/node_modules/.bin/playwright" install --with-deps --only-shell chromium
+          echo "NODE_PATH=$RUNNER_TEMP/game/node_modules" >> "$GITHUB_ENV"
+      - run: node tests/e2e_smoke.js
+      - run: node tests/scroll_lock_check.js

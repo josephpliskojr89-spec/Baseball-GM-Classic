@@ -8,15 +8,26 @@ in this directory are the reborn, permanent base).
 
 ## Running
 
-Unit suites (plain Node, vm-sandboxed module loads, exit code is the
-verdict):
+Use Node 24. The Node suites need no npm packages. Run the same
+seed as the default CI job from the repository root.
 
-    for t in tests/*_test.js; do node "$t" || exit 1; done
+    node tools/version_lockstep.js
+    for t in tests/*_test.js; do node --random-seed=31337 "$t" || exit 1; done
 
-The e2e smoke boots the real game in a real browser:
+For Chromium, install Playwright in a temporary folder so the Android
+package files stay unchanged. These commands are for a POSIX shell.
 
-    npm i playwright   # anywhere; browsers are preinstalled under /opt/pw-browsers
-    NODE_PATH=<that>/node_modules node tests/e2e_smoke.js
+    pw=$(mktemp -d)
+    npm install --prefix "$pw" --no-save --no-package-lock --ignore-scripts playwright@1.62.1
+    export NODE_PATH="$pw/node_modules"
+    "$pw/node_modules/.bin/playwright" install --only-shell chromium
+    node tests/e2e_smoke.js
+    node tests/scroll_lock_check.js
+
+On Linux CI the install step also uses `--with-deps`. If Chromium is
+already installed, set `CHROME_BIN` to its executable and skip the browser
+download. Playwright also supports `PLAYWRIGHT_BROWSERS_PATH`. Browser
+tests serve the checkout on a temporary loopback port in new contexts.
 
 The long-horizon soak with the observatory (census bands, calibration
 targets, invariant guards) is `node tools/season_harness.js <seed> <seasons>`.
@@ -30,6 +41,11 @@ targets, invariant guards) is `node tools/season_harness.js <seed> <seasons>`.
   the current design, not removed.
 
 ## Current suites
+
+- `service_worker_test.js` checks installation failure, cleanup and
+  offline reads with a separate application's cache on the same origin.
+- `portability_test.js` runs the QA league loader and mint probe with
+  the system temporary directory as the working directory.
 
 - `module_load_test.js` — every script index.html ships evaluates in a
   bare sandbox and registers its global.
@@ -127,3 +143,17 @@ the late-season return ledger. Hardening checks winter release, re-release
 and a closed market. The smoke runner calls `browser_roster.js` in a
 disposable browser context for the decision dialog, AI delegation,
 Rule 5 return option, release and waiver notices, payroll and FA listing.
+
+## v2.18.10 infrastructure
+
+`.github/workflows/game-tests.yml` runs on pushes, pull requests and
+manual dispatch with read-only repository access. Separate jobs check
+version lockstep and the Node suites, and run Chromium smoke and scroll.
+The Node job prints each command and reports failure after running all
+suites. Manual dispatch accepts a positive V8 seed of up to nine digits.
+For reproducibility, match both the seed and Node version in the log.
+The seed applies to Node tests, not Chromium.
+
+`browser_cache.js` seeds a foreign cache and a superseded game cache
+before registration. The smoke runner verifies activation, then takes
+that context offline and checks both the game and its manifest.

@@ -5900,6 +5900,17 @@ The UI is the entire experience for the user. The simulation can be brilliant bu
 > IL salaries. Active cuts clear salary immediately and farm releases
 > leave active payroll unchanged. No retained salary charge was added.
 
+> **v2.18.10 infrastructure.** GitHub Pages projects on one origin
+> share Cache Storage. Activation removes only superseded game caches
+> named `bbgm-classic-vMAJOR.MINOR.PATCH`. The offline shell and static
+> files come from the active game cache. A failed precache leaves the
+> previous worker in charge. IndexedDB, native saves and the simulation
+> are unchanged.
+>
+> The read-only game test workflow runs separately from the Android
+> build. Tests use generated leagues and isolated browser contexts.
+> See tests/README.md for local setup and seed replay.
+
 ### 20.2 Global Navigation
 
 A bottom navigation bar is present on every screen (mobile-standard pattern). Six tabs, in display order (0.43.0):
