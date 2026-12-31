@@ -33,6 +33,27 @@ window.BBGM_UI = (function () {
     return e;
   }
 
+  // Keep the controls mounted for keyboard focus. Only build the visible list.
+  function sections(container, label, choices, selected, draw) {
+    const bar = el('div', { class: 'section-picker', role: 'group', 'aria-label': label });
+    const panel = el('div');
+    function select(key) {
+      for (const button of bar.children) {
+        button.setAttribute('aria-pressed', String(button.dataset.key === key));
+      }
+      clearChildren(panel);
+      draw(panel, key);
+    }
+    for (const [key, title] of choices) {
+      bar.appendChild(el('button', {
+        data: { key }, on: { click: () => select(key) },
+      }, title));
+    }
+    container.appendChild(bar);
+    container.appendChild(panel);
+    select(choices.some(([key]) => key === selected) ? selected : choices[0][0]);
+  }
+
   function clearChildren(node) {
     while (node.firstChild) node.removeChild(node.firstChild);
   }
@@ -316,7 +337,7 @@ window.BBGM_UI = (function () {
   }
 
   return {
-    el, clearChildren, teamCap, posBadge, gradeFor, gradeClass,
+    el, sections, clearChildren, teamCap, posBadge, gradeFor, gradeClass,
     fmtMoney, showToast, showModal, closeModal, lockScroll, unlockScroll, ratingDisplay,
     showProgress, hideProgress, teamColorVars, gameLabel,
     leagueName, divisionLabel, compareTeamsByDivision,

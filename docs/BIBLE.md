@@ -8710,3 +8710,22 @@ picks/pool and last class's verdict, and hard-fails on a missing
 draft, stale flags after a rollover, or a flagged pick in the minors.
 No migration needed: old saves grow the ledger from their next winter.
 
+
+## v2.19.0 — Mobile navigation and list length
+
+The scorebug and current screen's tabs stay available while scrolling.
+Changing a main section starts at the top. Opening a player and closing
+the card still returns to the same point in the list.
+
+- Home keeps decisions and calendar actions above a choice of recent
+  games, the division table and news when available. View Roster and
+  Standings open their named destinations even after other tabs were used.
+- Team starts with compact rows. Ratings restores the scouting strips.
+  Roster Summary expands in place. Call-ups and IL entries precede the
+  active players. Select the opposing pitcher's hand, rotation or relief
+  staff, and each populated farm level directly in the relevant tabs.
+- League defaults to the user's division with either league or all clubs
+  available. Draft Hub offers 20-rank ranges, My club and All. Filtering
+  keeps each prospect's original league-wide rank.
+- Section choices live in the UI session. No save schema, evaluation,
+  transaction or simulation rules change.

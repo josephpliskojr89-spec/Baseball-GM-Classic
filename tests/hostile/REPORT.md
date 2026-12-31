@@ -372,3 +372,38 @@ run with seed 11 reproduced round 3's international gap (1.7 versus the
 1.5 guard), continued through all nine suites and exited 1 as required.
 The original threshold remains in force. Physical devices and updates
 of an installed production PWA were not exercised.
+
+## v2.19.0 — Mobile usability audit
+
+Opening Day inspection covered all six navigation destinations and their
+primary tabs. For the comparison below, a single generated Cleveland
+franchise was rendered in isolated Chromium contexts on 51ce7ea and
+v2.19.0. Heights are document pixels at 390 × 844, including fixed
+navigation clearance. The viewport sets a minimum height of 844.
+These values describe the default view. Full lists can still scroll.
+
+| Screen | v2.18.10 | v2.19.0 | Default content |
+| --- | ---: | ---: | --- |
+| Home | 1088 | 844 | Opening Day actions and division |
+| Team roster | 2940 | 1716 | All 26 active players |
+| Lineup | 1864 | 1115 | Against RHP |
+| Pitching | 1521 | 844 | Rotation |
+| Minors | 2993 | 1595 | AAA |
+| Scores | 2124 | 1543 | Today's full slate |
+| Standings | 2769 | 844 | My division |
+| Top 100 | 2581 | 1527 | First 20 prospects |
+
+At 320 pixels the original four-across Home action row clipped the
+Standings shortcut, the date truncated and five-tab labels crowded
+together. The narrow layout wraps those controls and preserves the date.
+The first full browser rerun also timed out clicking Team behind an
+Opening Day modal. Its title was not captured. The smoke script now
+logs and acts on ordinary simulation stops before navigating.
+
+This review does not measure every offseason screen or late-career
+data volume. Browser viewport emulation does not verify Android hardware.
+
+Local verification passed all nine Node suites with seed 31337,
+79 Chromium checks, the modal scroll restoration test and version
+lockstep. The successful smoke rerun did not encounter the intermittent
+dialog, so that specific branch remains unconfirmed in this run.

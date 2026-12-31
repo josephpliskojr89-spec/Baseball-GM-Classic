@@ -47,3 +47,30 @@
     transition-duration: 0ms !important;
   }
 }
+
+.home-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.home-actions button { padding-inline: 2px; min-height: 42px; }
+@media (max-width: 480px) {
+  .team-strip { padding: 10px; gap: 8px; margin-bottom: 10px; }
+  .team-strip .team-cap-lg { width: 46px; height: 46px; font-size: 14px; }
+  .team-strip-name { overflow-wrap: anywhere; }
+  .team-strip-record { font-size: 17px; }
+  .app-header { padding-inline: 6px; gap: 4px; }
+  .app-header-left { gap: 4px; }
+  .btn-advance { padding-inline: 5px; font-size: 12px; }
+  .hdr-menu-btn { padding-inline: 6px; }
+  .home-actions button { font-size: 12px; }
+}
+@media (max-width: 375px) {
+  .home-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .main-view > .tabs:has(> .tab:nth-child(5)) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .team-strip .team-cap-lg, .scorebug-chip.on { display: none; }
+  .section-picker { flex-wrap: wrap; }
+}

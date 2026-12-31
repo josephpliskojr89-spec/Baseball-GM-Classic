@@ -28,11 +28,12 @@ window.BBGM_UI_LEAGUE = (function () {
         class: `tab${activeTab === t.key ? ' active' : ''}`,
         // Tab clicks always land on the tab's top view (an open team page
         // closes rather than shadowing the standings).
-        on: { click: () => { activeTab = t.key; viewTeamId = null; render(container, state); } }
+        on: { click: () => { activeTab = t.key; viewTeamId = null; window.scrollTo(0, 0); render(container, state); } }
       }, t.label));
     }
     container.appendChild(tabs);
 
+    if (opts.tab === 'standings') viewTeamId = null;
     if (opts.teamId) { viewTeamId = opts.teamId; }
 
     if (activeTab === 'scores') renderScores(container, state, opts);
@@ -58,7 +59,7 @@ window.BBGM_UI_LEAGUE = (function () {
 
     container.appendChild(U.el('button', {
       class: 'btn-secondary btn-sm', style: { 'margin-bottom': '10px' },
-      on: { click: () => { viewTeamId = null; window.BBGM_MAIN.refresh(); } },
+      on: { click: () => { viewTeamId = null; window.scrollTo(0, 0); window.BBGM_MAIN.refresh(); } },
     }, '← Standings'));
 
     const strip = U.el('div', { class: 'team-strip', style: U.teamColorVars(team) });
@@ -455,10 +456,24 @@ window.BBGM_UI_LEAGUE = (function () {
     container.appendChild(list);
   }
 
+  let standingsScope = 'mine';
+
   function renderStandings(container, state) {
+    U.sections(container, 'Standings scope', [
+      ['mine', 'My division'], ['east', 'Eastern'], ['west', 'Western'], ['all', 'All'],
+    ], standingsScope, (panel, scope) => {
+      standingsScope = scope;
+      renderTables(panel, state, scope);
+    });
+  }
+
+  function renderTables(container, state, scope) {
     const standings = STAND.buildStandings(state);
     const userTeam = state.league.teams.find((t) => t.id === state.meta.userTeamId);
     for (const block of standings) {
+      if (scope === 'mine') {
+        if (block.league !== userTeam.league || block.division !== userTeam.division) continue;
+      } else if (scope !== 'all' && scope !== block.league) continue;
       const card = U.el('div', { class: 'standings-card' });
       const header = U.el('div', { class: 'standings-header' });
       header.appendChild(U.el('span', {}, `${U.leagueName(block.league)} League — ${block.division}`));
@@ -479,7 +494,7 @@ window.BBGM_UI_LEAGUE = (function () {
         const tr = U.el('div', {
           class: `standings-row${t.id === userTeam.id ? ' highlight' : ''}`,
           style: { cursor: 'pointer' },
-          on: { click: () => { viewTeamId = t.id; window.BBGM_MAIN.refresh(); } },
+          on: { click: () => { viewTeamId = t.id; window.scrollTo(0, 0); window.BBGM_MAIN.refresh(); } },
         });
         const tc = U.el('div', { class: 'col-team' });
         tc.appendChild(U.teamCap(t));

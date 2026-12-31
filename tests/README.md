@@ -157,3 +157,13 @@ The seed applies to Node tests, not Chromium.
 `browser_cache.js` seeds a foreign cache and a superseded game cache
 before registration. The smoke runner verifies activation, then takes
 that context offline and checks both the game and its manifest.
+
+## v2.19.0 mobile navigation
+
+Run `node tests/e2e_smoke.js` to include `browser_mobile.js`. It creates
+a disposable Cleveland franchise, measures page height, exercises the
+section controls and sticky navigation, and checks horizontal fit at
+320, 390 and 768 CSS pixels. The main smoke path handles queued
+Opening Day notices through Continue and IL call-ups through Let the AI
+Decide. A simulation error or a dialog without the expected action fails
+the run. Keep running `node tests/scroll_lock_check.js` separately.

@@ -1206,3 +1206,63 @@
 .stat-strip > div + div { border-left: 1px solid rgba(255, 255, 255, 0.10); }
 .stat-strip .v { font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; }
 .stat-strip .k { font-size: 10px; color: var(--text-muted, #a3adbf); margin-top: 2px; letter-spacing: 0.05em; }
+
+/* The scorebug and bottom navigation stay clear of the current section. */
+.main-view > .tabs {
+  position: sticky;
+  top: calc(var(--header-h) + var(--safe-top));
+  z-index: 10;
+  box-shadow: 0 4px 0 var(--bg-base);
+}
+.main-view > .tabs .tab { min-height: 38px; }
+.main-view { scroll-margin-top: calc(var(--safe-top) + var(--header-h)); }
+.main-view button { scroll-margin-block: 108px 72px; }
+
+.section-picker, .roster-tools {
+  display: flex;
+  align-items: stretch;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  margin-bottom: var(--sp-3);
+}
+.section-picker button, .roster-tools button, .club-details summary {
+  padding: 6px;
+  min-height: 42px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-align: center;
+  cursor: pointer;
+}
+.section-picker button { flex: 1 1 auto; }
+.section-picker button[aria-pressed=true], .roster-tools button[aria-pressed=true] {
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  box-shadow: inset 0 -3px var(--accent);
+  border-radius: var(--radius-md);
+}
+.roster-tools { display: block; }
+.roster-tools button { float: right; width: 28%; }
+.club-details summary { width: 72%; line-height: 30px; }
+.compact-roster .roster-row {
+  padding: 7px 12px;
+  min-height: 48px;
+  gap: 8px;
+}
+.compact-roster .player-row-strip { display: none !important; }
+.main-view .game-card { padding: 6px 12px; margin-bottom: 5px; }
+.main-view .game-line .team-cap { width: 32px; height: 32px; }
+@media (max-width: 375px) {
+  .main-view > .tabs .tab { padding-inline: 2px; letter-spacing: 0; font-size: 11px; }
+  .main-view > .tabs:has(> .tab:nth-child(5)) .tab { white-space: normal; }
+  .section-picker button { font-size: 12px; padding-inline: 3px; }
+}
+.section-picker[aria-label="Prospect ranks"] { flex-wrap: wrap; }
+.section-picker[aria-label="Prospect ranks"] button { flex: 1 0 25%; }
+.main-view .standings-row .team-cap { width: 32px; height: 32px; font-size: 11px; }
+.main-view .standings-row {
+  padding: 6px 8px;
+  gap: 4px;
+  grid-template-columns: 1fr 8% 8% 13% 14% 14%;
+}

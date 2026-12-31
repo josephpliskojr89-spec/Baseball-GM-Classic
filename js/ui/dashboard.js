@@ -72,26 +72,18 @@ window.BBGM_UI_DASHBOARD = (function () {
       container.appendChild(renderQuickActions(state, team));
     }
 
-    // Recent results
-    container.appendChild(U.el('div', { class: 'section-header' }, [
-      U.el('h3', {}, 'Recent Games'),
-    ]));
-    container.appendChild(renderRecentResults(state, team));
-
-    // Division standings snippet
-    container.appendChild(U.el('div', { class: 'section-header' }, [
-      U.el('h3', {}, `${team.division} Division`),
-    ]));
-    container.appendChild(renderDivisionSnippet(state, team));
-
-    // News feed
-    if (state.news && state.news.length > 0) {
-      container.appendChild(U.el('div', { class: 'section-header' }, [
-        U.el('h3', {}, 'League News'),
-      ]));
-      container.appendChild(renderNewsFeed(state));
-    }
+    const choices = [['recent', 'Recent Games'], ['division', team.division + ' Division']];
+    if (state.news && state.news.length) choices.push(['news', 'League News']);
+    const initial = updateView || (team.seasonRecord.w + team.seasonRecord.l ? 'recent' : 'division');
+    U.sections(container, 'Club updates', choices, initial, (panel, key) => {
+      updateView = key;
+      if (key === 'recent') panel.appendChild(renderRecentResults(state, team));
+      else if (key === 'division') panel.appendChild(renderDivisionSnippet(state, team));
+      else panel.appendChild(renderNewsFeed(state));
+    });
   }
+
+  let updateView;
 
   function renderTodayCard(state, team) {
     const today = state.meta.currentDate;
@@ -439,22 +431,22 @@ window.BBGM_UI_DASHBOARD = (function () {
       on: { click: () => window.BBGM_MAIN.simToSeasonEnd() }
     }, 'Simulate Season ▶▶'));
 
-    const grid = U.el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } });
+    const grid = U.el('div', { class: 'home-actions' });
     grid.appendChild(U.el('button', {
-      class: 'btn-secondary btn-sm', style: { flex: '1 1 calc(50% - 4px)' },
+      class: 'btn-secondary btn-sm',
       on: { click: () => window.BBGM_MAIN.simToNextEvent() }
     }, 'Sim 7 Days'));
     grid.appendChild(U.el('button', {
-      class: 'btn-secondary btn-sm', style: { flex: '1 1 calc(50% - 4px)' },
+      class: 'btn-secondary btn-sm',
       on: { click: () => window.BBGM_MAIN.simToEndOfMonth() }
     }, 'Sim to End of Month'));
     grid.appendChild(U.el('button', {
-      class: 'btn-secondary btn-sm', style: { flex: '1 1 calc(50% - 4px)' },
-      on: { click: () => window.BBGM_MAIN.navigate('team') }
+      class: 'btn-secondary btn-sm',
+      on: { click: () => window.BBGM_MAIN.navigate('team', { tab: 'roster' }) }
     }, 'View Roster'));
     grid.appendChild(U.el('button', {
-      class: 'btn-secondary btn-sm', style: { flex: '1 1 calc(50% - 4px)' },
-      on: { click: () => window.BBGM_MAIN.navigate('league') }
+      class: 'btn-secondary btn-sm',
+      on: { click: () => window.BBGM_MAIN.navigate('league', { tab: 'standings' }) }
     }, 'Standings'));
     card.appendChild(grid);
     return card;

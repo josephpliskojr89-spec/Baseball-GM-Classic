@@ -198,7 +198,7 @@ window.BBGM_UI_DRAFT = (function () {
     for (const t of tabDefs) {
       tabs.appendChild(U.el('button', {
         class: `tab${activeTab === t.key ? ' active' : ''}`,
-        on: { click: () => { activeTab = t.key; render(container, state); } },
+        on: { click: () => { activeTab = t.key; window.scrollTo(0, 0); render(container, state); } },
       }, t.label));
     }
     container.appendChild(tabs);
@@ -217,7 +217,7 @@ window.BBGM_UI_DRAFT = (function () {
   // toward current ability over raw ceiling, so polished near-MLB talent
   // sits above lottery tickets. The band on the right is the user's own
   // scouts' potential read (fog rules unchanged).
-  let top100Depth = 35;
+  let prospectScope = '0';
 
   function renderTop100(container, state) {
     const SCOUT = window.BBGM_SCOUT;
@@ -238,9 +238,29 @@ window.BBGM_UI_DRAFT = (function () {
       return;
     }
 
-    const rows = U.el('div', { class: 'roster-list card', style: { padding: '0' } });
-    let shown = 0;
-    for (let i = 0; i < list.length && shown < top100Depth; i++, shown++) {
+    const choices = [];
+    for (let i = 0; i < list.length; i += 20) {
+      choices.push([String(i), (i + 1) + '–' + Math.min(i + 20, list.length)]);
+    }
+    choices.push(['mine', 'My club'], ['all', 'All']);
+    U.sections(container, 'Prospect ranks', choices, prospectScope, (panel, scope) => {
+      prospectScope = scope;
+      if (scope === 'mine' && !mine) {
+        panel.appendChild(U.el('p', { class: 'empty-state' }, 'No ranked prospects in your organization.'));
+        return;
+      }
+      renderRankedPlayers(panel, state, list, scope);
+    });
+  }
+
+  function renderRankedPlayers(container, state, list, scope) {
+    const SCOUT = window.BBGM_SCOUT;
+    const userTeamId = state.meta.userTeamId;
+    const rows = U.el('div', { class: 'roster-list card compact-roster', style: { padding: '0' } });
+    for (let i = 0; i < list.length; i++) {
+      if (scope === 'mine') {
+        if (list[i].teamId !== userTeamId) continue;
+      } else if (scope !== 'all' && (i < Number(scope) || i >= Number(scope) + 20)) continue;
       const e = list[i];
       const p = state.players[e.id];
       if (!p) continue;
@@ -268,12 +288,7 @@ window.BBGM_UI_DRAFT = (function () {
       rows.appendChild(row);
     }
     container.appendChild(rows);
-    if (shown < list.length) {
-      container.appendChild(U.el('button', {
-        class: 'btn-secondary btn-sm', style: { width: '100%', 'margin-top': '8px' },
-        on: { click: () => { top100Depth += 35; window.BBGM_MAIN.refresh(); } },
-      }, 'Show More'));
-    }
+
   }
 
   // ---- Overview tab: the scout's read, mock draft / recap, history ----------
