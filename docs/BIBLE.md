@@ -2619,7 +2619,7 @@ Top-tier international signings often have ceilings comparable to top-of-the-dra
 - Up to 5% over: warning only
 - 5-15% over: small fine + reduced pool next year (-15%)
 - 15-30% over: significant fine + halved pool for 2 years
-- 30%+ over: signing restrictions for 2 years
+- More than 30% over: signing restrictions for 2 years
 
 **Trade for pool space:** Not modeled at launch. (Real MLB allows limited trading of pool space; could be added later.)
 
@@ -5869,6 +5869,48 @@ The UI is the entire experience for the user. The simulation can be brilliant bu
 > free agents. A closed winter board can record a player since signed to
 > a summer minor-league deal. See round 4 of tests/hostile/REPORT.md.
 
+> **v2.18.8 financial integrity.** A minimum free-agent ask costs $0.74M
+> per year. Meet ask uses that exact total even when an older board shows
+> a rounded figure. The offer and contract retain the minimum. Other bids
+> keep the existing tenths convention. The 105% user payroll test includes
+> full active and IL salaries, net trade cash and the annual cost of standing
+> bids at submission. Each signing checks the current ledger again.
+> AI valuation and extension policy are unchanged.
+>
+> International bids reserve funds only during the first signing phase.
+> The Draft Hub, paid trips and pool trades share this calculation.
+> Replacing a bid releases its prior reservation. Automatic advancement
+> resolves outstanding bids under the real club before switching to AI.
+> Winners are charged once and outbid feedback survives resolution.
+>
+> For the implemented penalty ladder, exact equality stays in the lower
+> tier. Up to 5% over is a warning. Above 5% through 15% cuts the next
+> pool by 15%. Above 15% through 30% halves it. Higher overspends on
+> existing ledgers also incur two classes of signing restrictions.
+> New direct signings stop at 130%. The design notes in §§6.10.4 and
+> 14.6 describe fines and a second halved pool that the engine does not
+> currently charge. This patch leaves those economic rules unchanged.
+
+> **v2.18.9 roster integrity.** A direct release while winter bids are
+> open lists the player in the current market. If he signed earlier
+> this winter, his signing stays in the player log and his board row
+> is replaced with one fresh ask. Once bidding closes, the release adds
+> him to the pool without reopening the board. In-season active roster
+> cuts still go through two days of waivers. Payroll counts active and
+> IL salaries. Active cuts clear salary immediately and farm releases
+> leave active payroll unchanged. No retained salary charge was added.
+
+> **v2.18.10 infrastructure.** GitHub Pages projects on one origin
+> share Cache Storage. Activation removes only superseded game caches
+> named `bbgm-classic-vMAJOR.MINOR.PATCH`. The offline shell and static
+> files come from the active game cache. A failed precache leaves the
+> previous worker in charge. IndexedDB, native saves and the simulation
+> are unchanged.
+>
+> The read-only game test workflow runs separately from the Android
+> build. Tests use generated leagues and isolated browser contexts.
+> See tests/README.md for local setup and seed replay.
+
 ### 20.2 Global Navigation
 
 A bottom navigation bar is present on every screen (mobile-standard pattern). Six tabs, in display order (0.43.0):
@@ -8647,6 +8689,16 @@ entire season on the 26-man (IL counts). Enforcement is layered:
   out both directions (your pick is yours for good; your old farmhand
   who stuck elsewhere is gone for good).
 
+**v2.18.9 enforcement.** The IL decision dialog and automatic activation
+share the same healthy, same-type candidates. A stale manual choice of a
+protected pick leaves the move pending. Once a player returns, any cover
+who stayed up loses his temporary assignment. Emergency roster trims and
+free-agent signings also protect flagged players. At season end the club
+must still carry the pick on its active roster or IL. A player stranded
+on the farm after the last summer check goes home and receives no
+graduation credit. This check cannot reconstruct a past stint for a
+player already back on the active roster in an older save.
+
 ### 26.4 Calibration (soak-tuned)
 
 Nine-season soak: the pool is EMPTY the first four winters of a new
@@ -8658,3 +8710,83 @@ picks/pool and last class's verdict, and hard-fails on a missing
 draft, stale flags after a rollover, or a flagged pick in the minors.
 No migration needed: old saves grow the ledger from their next winter.
 
+
+## v2.19.0 — Mobile navigation and list length
+
+The scorebug and current screen's tabs stay available while scrolling.
+Changing a main section starts at the top. Opening a player and closing
+the card still returns to the same point in the list.
+
+- Home keeps decisions and calendar actions above a choice of recent
+  games, the division table and news when available. View Roster and
+  Standings open their named destinations even after other tabs were used.
+- Team starts with compact rows. Ratings restores the scouting strips.
+  Roster Summary expands in place. Call-ups and IL entries precede the
+  active players. Select the opposing pitcher's hand, rotation or relief
+  staff, and each populated farm level directly in the relevant tabs.
+- League defaults to the user's division with either league or all clubs
+  available. Draft Hub offers 20-rank ranges, My club and All. Filtering
+  keeps each prospect's original league-wide rank.
+- Section choices live in the UI session. No save schema, evaluation,
+  transaction or simulation rules change.
+
+## v2.19.1 — Player cards and front office
+
+The dark broadcast theme uses navy surfaces, teal primary buttons, amber
+navigation indicators and red destructive actions. Team colors remain on
+club and player headers. Active navigation and team-need text stay legible
+even for teams with dark uniforms.
+
+- The player card separates Profile, Ratings, Stats, File and Awards.
+  The profile previews scouted grades before season stats are available.
+  The Ratings tab uses the same scouting report, including its uncertainty,
+  and holds the Scout's Book. Tabs stick inside the scrolling card.
+- Each side of a trade has Roster, Minors and Selected lists. The
+  action bar stays above bottom navigation. Cash and pool adjustments
+  expand separately from Deal at a Glance. The same transaction and
+  confirmation rules apply.
+- Winter and in-season free agents use ten-player pages with a direct
+  range picker. Position filtering precedes pagination. My offers opens
+  the winter shortlist with offered terms and asking prices. Team needs
+  expands in place. This supersedes the older Show more pool UI.
+- Winter Home shows market status and decisions first. Offseason calendar
+  expands below the controls. Mandatory events retain priority.
+
+## v2.19.2 — Home, simulation, Inbox and amateur draft
+
+Home groups the upcoming opponent, venue, game number and simulation
+controls. Seven days and month end run directly. Simulate Season lives
+in Menu under Simulation Stops. Confirmation returns to Home and starts
+the run. Cancel stays in Menu. Calendar gates keep priority and the header identifies
+decisions, draft day, playoff entry, offseason entry and FA periods.
+The full-season button continues to use the existing simulation stops.
+
+The latest unread letter opens from Home. Inbox presents eight messages
+per page with All, Unread and With actions filters. Back to Inbox
+returns to the previous filter and page, clamped to remaining messages.
+Mark All Read affects the entire box. The letter's original action and
+stale-target guards still apply.
+
+The amateur Big Board and live room page ten prospects at a time.
+Filters apply before paging. The live room pins available scouting
+targets first and displays original board ranks. Available, Live Tracker
+and Your Picks share a switcher below the current pick. Returning from
+a scouting action keeps the page, while a new turn starts at the first
+page. Paging choices stay outside the save.
+
+## v2.19.3 Menu
+
+Menu opens on Save with the current club and date. Export and Import
+share a card with Restore Previous Save, which appears when a backup
+exists. Start over keeps its own warning and confirmation. An in-place
+refresh preserves the selected section. Changing sections scrolls to
+the top, and leaving Menu and returning opens Save again.
+
+Menu → Simulation holds the confirmed regular-season Simulate Season
+action and nine switches. The enabled count reflects this franchise's
+existing simulation preferences. The engine and save format are unchanged.
+
+Ledger lists the current issue followed by retained specials, newest
+first. A special that is also current appears once. Guide opens one of
+twelve topics at a time. Both readers keep their exit action available
+while the article scrolls.

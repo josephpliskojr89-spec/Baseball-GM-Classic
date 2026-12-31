@@ -13,8 +13,15 @@
 //     cached zero JS files, so "offline support" never actually worked),
 //     and FAILS if any asset can't be fetched — a half-populated cache
 //     must not activate and shadow the previous good one.
-const VERSION = '2.18.7';
-const CACHE_NAME = `bbgm-classic-v${VERSION}`;
+const VERSION = '2.19.3';
+const CACHE_PREFIX = 'bbgm-classic-v';
+const CACHE_NAME = CACHE_PREFIX + VERSION;
+
+// Cache Storage is shared with other projects on this origin.
+function obsoleteGameCache(key) {
+  return key !== CACHE_NAME && key.startsWith(CACHE_PREFIX) &&
+    /^\d+\.\d+\.\d+$/.test(key.slice(CACHE_PREFIX.length));
+}
 
 const JS_FILES = [
   'js/data/constants.js',
@@ -101,7 +108,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter(obsoleteGameCache).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
@@ -128,7 +135,7 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(() => caches.match('./index.html', { cacheName: CACHE_NAME }))
     );
     return;
   }
@@ -137,6 +144,6 @@ self.addEventListener('fetch', (event) => {
   // are impossible across releases), network fallback for anything not
   // pre-cached.
   event.respondWith(
-    caches.match(req).then((cached) => cached || fetch(req))
+    caches.match(req, { cacheName: CACHE_NAME }).then((cached) => cached || fetch(req))
   );
 });

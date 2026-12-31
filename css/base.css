@@ -1,21 +1,21 @@
 :root {
   /* Color tokens */
-  --bg-base: #0d1117;
-  --bg-elevated: #161b22;
-  --bg-card: #1c2230;
+  --bg-base: #0b121b;
+  --bg-elevated: #111d29;
+  --bg-card: #192634;
   --bg-card-hover: #232a3a;
   --bg-input: #0b0f17;
-  --border-subtle: #2a3142;
-  --border-strong: #3a4358;
+  --border-subtle: #2b3c4f;
+  --border-strong: #40566c;
 
   --text-primary: #e6edf3;
   --text-secondary: #c9d2de;
   --text-muted: #a3adbf;
-  --text-inverse: #0d1117;
+  --text-inverse: #0b121b;
 
-  --accent: #c9302c;
-  --accent-hover: #d44440;
-  --accent-soft: rgba(201, 48, 44, 0.15);
+  --accent: #08766d;
+  --accent-hover: #09635d;
+  --accent-soft: rgba(8, 118, 109, 0.15);
 
   --success: #4caf50;
   --warning: #f0a23a;
@@ -40,7 +40,7 @@
   /* Runtime team chrome: once a save loads, setChromeTeam (common.js)
      overrides these on <html> with the franchise's colors (contrast-
      guarded). Pre-save screens — splash, team select — stay on the
-     neutral accent red via these defaults. NEVER rename chrome/accent
+     teal accent via these defaults. NEVER rename chrome/accent
      tokens: hundreds of inline styles carry var(--x, #hex) fallbacks
      that would silently go stale. */
   --chrome-primary: var(--accent);

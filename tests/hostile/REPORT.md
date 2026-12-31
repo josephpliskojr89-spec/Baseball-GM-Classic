@@ -265,3 +265,231 @@ failure, physical Android and Auto Backup remain unverified. Older tabs
 running pre-revision code cannot enforce the new browser checks. Audit
 items 8–15 remain separate work, including the minimum-offer dialog,
 payroll precision, Rule 5 demotions and international accounting.
+
+## Round 5 — v2.18.8 financial integrity
+
+The final regression set against v2.18.7 (915175b) produced 15 failures
+in 56 hardening checks and four failures in 44 Chromium checks. The
+first payroll fixture accidentally drew from a depleted roster. The
+corrected fixture asserts its 25 salaries total $103.24M and reproduced
+the defect on the unchanged baseline.
+
+- Audit 8. Rounding before validation turned the $0.74M button into a
+  $0.7M bid. Rounded multi-year asks could also raise the signed salary.
+  The dialog now uses the precise minimum, submits the raw amount and
+  confirms the stored bid. Minimum totals survive contract creation.
+- Audit 9. Rounding $103.24M down to $103.2M allowed $103.98M against
+  a $103.95M ceiling. Submission and resolution now use the full ledger.
+  An exact-cap bid stays legal. A $0.01M increase withdraws it.
+- Audit 11. Won and lost bids remained committed. Settlement preserves
+  feedback and clears those bids. Older windows count only live offers.
+  With $4.70M spent from $6M, $1.30M remains.
+- Audit 12. Floating-point comparisons changed penalty tiers by pool
+  size. Integer comparisons now keep equality in the lower tier under
+  §6.10.4. News and owner mail use the assessed factor, avoiding a wrong
+  cut just above 15%. All 63 threshold cases passed.
+
+Related reproductions showed that $5.90M pending on a $6M pool still
+allowed a $0.20M trip or $0.25M pool transfer. Both now check uncommitted
+money. Automatic resolution with pending offers previously read a missing
+budget after changing the user ID. Explicit bids now resolve first. An
+exhausted legacy pool could also win a player for zero. A zero bid no
+longer enters the auction.
+
+**Results.** All seven Node suites passed. Balance 5, hardening 56, import
+safety 44, international calendar 27, Rule 5 31, traits 20, module load
+45 scripts and 48 globals. Chromium passed 44/44 without uncaught page
+errors. Scroll restored 700 px and unlocked. Version lockstep and diff
+checks passed. The five-season run (31337, V8 seed 81) completed 12,150
+games with zero simulation errors or ties. It preceded the final zero-bid
+guard, covered separately by the final suite. The observatory counted
+two current 80-grade tools against a reference band of 4–18. No tuning
+was attempted. Android hardware was not tested.
+
+## Round 6 — v2.18.9 roster integrity
+
+Against v2.18.8 (3b1ea20), the expanded suites failed eight of 41
+Rule 5 checks, two of 59 hardening checks and six of 52 Chromium checks.
+These counts include follow-on failures after the first illegal option.
+
+**Audit 10.** An IL return could send a protected pick down in September.
+The regular roster check ends in August and graduation trusted the flag
+without checking placement. The engine now rejects protected manual
+choices before mutating either list. The dialog and delegated choices
+exclude those picks, including designated covers. A retained cover's
+temporary assignment expires on activation. Emergency trims and FA
+signings protect flagged players. Rollover credits active and IL players,
+returns leaked picks to their original farm once, and removes stale
+40-man membership. Repromotions before an old save was made cannot be
+reconstructed from the current lists.
+
+**Audit 13.** A $5.40M release immediately freed $5.40M while the dialog
+promised a charge and the winter market omitted the player. Confirmation
+now explains the actual payroll change. Open winter releases receive one
+listing, including a release after an earlier signing. The earlier deal
+remains in the player's transaction log. Closed markets stay closed.
+Farm and waiver confirmations reflect the same existing payroll policy.
+
+**Results.** Balance 5, hardening 59, import safety 44, international
+calendar 27, Rule 5 41 and traits 20 all passed. Module loading passed
+for 45 scripts and 48 globals. Ten additional Rule 5 runs passed under
+V8 seeds 1–5, 11, 81, 101, 777 and 999. Chromium passed 52/52 with no
+uncaught errors. Scroll restored 700 px and unlocked. Version lockstep
+and diff checks passed. Five seasons (31337, V8 seed 81) completed
+12,150 games without simulation errors or ties. All clubs were generated.
+Android hardware was not tested.
+
+## Round 7 — v2.18.10 infrastructure
+
+**Audit 14.** On v2.18.9 (0715ac0), the worker activation callback
+deleted another app's cache in both the Node fixture and Chromium.
+The browser probe passed four of five checks. Cleanup now recognizes
+only this game's versioned names. Static and offline navigation reads
+also specify the active cache, so an earlier foreign cache containing
+the same URL cannot supply either response. The Node test also covers a
+failed precache and a similar but unrelated cache name.
+
+**Audit 15.** The league loader and mint probe failed with ENOENT on a
+checkout outside the original author's directory. Both loaders and the
+instrumented harness now resolve their source paths from the script.
+The shared Playwright setup serves only on loopback. The new read-only
+workflow tests pushes, pull requests and manual runs independently of
+Android packaging.
+
+**Local verification.** The workflow's Node commands passed all nine
+suites with V8 seed 31337 on Node 24.22.3. The seven prior suites covered
+196 counted checks plus module loading (45 scripts and 48 globals).
+Service worker and portability checks passed. The instrumented harness
+completed 2,430 games without errors or ties from outside the checkout.
+The hostile browser loader opened a new game with system Chromium.
+Playwright 1.62.1 with its own Chromium headless shell passed 57/57,
+including the offline launch. The scroll probe restored 700 px and
+unlocked. Both reported zero uncaught errors. Lockstep passed.
+
+The workflow YAML was parsed and its shell steps syntax-checked locally.
+The hosted jobs and hosted dependency setup have not run. A control
+run with seed 11 reproduced round 3's international gap (1.7 versus the
+1.5 guard), continued through all nine suites and exited 1 as required.
+The original threshold remains in force. Physical devices and updates
+of an installed production PWA were not exercised.
+
+## v2.19.0 — Mobile usability audit
+
+Opening Day inspection covered all six navigation destinations and their
+primary tabs. For the comparison below, a single generated Cleveland
+franchise was rendered in isolated Chromium contexts on 51ce7ea and
+v2.19.0. Heights are document pixels at 390 × 844, including fixed
+navigation clearance. The viewport sets a minimum height of 844.
+These values describe the default view. Full lists can still scroll.
+
+| Screen | v2.18.10 | v2.19.0 | Default content |
+| --- | ---: | ---: | --- |
+| Home | 1088 | 844 | Opening Day actions and division |
+| Team roster | 2940 | 1716 | All 26 active players |
+| Lineup | 1864 | 1115 | Against RHP |
+| Pitching | 1521 | 844 | Rotation |
+| Minors | 2993 | 1595 | AAA |
+| Scores | 2124 | 1543 | Today's full slate |
+| Standings | 2769 | 844 | My division |
+| Top 100 | 2581 | 1527 | First 20 prospects |
+
+At 320 pixels the original four-across Home action row clipped the
+Standings shortcut, the date truncated and five-tab labels crowded
+together. The narrow layout wraps those controls and preserves the date.
+The first full browser rerun also timed out clicking Team behind an
+Opening Day modal. Its title was not captured. The smoke script now
+logs and acts on ordinary simulation stops before navigating.
+
+This review does not measure every offseason screen or late-career
+data volume. Browser viewport emulation does not verify Android hardware.
+
+Local verification passed all nine Node suites with seed 31337,
+79 Chromium checks, the modal scroll restoration test and version
+lockstep. The successful smoke rerun did not encounter the intermittent
+dialog, so that specific branch remains unconfirmed in this run.
+
+## v2.19.1 — Front-office usability and market coverage
+
+In 31e6a14 the winter market used `open.slice(0, 80)`. With a synthetic
+95-player market the unfiltered board ended at player 80 with no next
+page. A position filter could expose some omitted players. Both markets
+now filter before paging. Browser QA reached the last entry, met its
+ask, checked the standing offer, withdrew it and reached the final
+in-season page.
+
+The same generated Cleveland franchise ran in separate Chromium contexts
+at 390 × 844. Measurements are document heights in CSS pixels. The
+winter fixture used November 25 and 95 released players. Selected groups
+and collapsed panels change which content is visible on entry.
+
+| Default view | v2.19.0 | v2.19.1 |
+| --- | ---: | ---: |
+| Trade targets | 4005 | 1893 |
+| Your offer | 4290 | 1961 |
+| Winter market | 5494 | 1003 |
+| Winter Home | 1067 | 919 |
+
+Propose Trade moved from y=4132 to y=718 and stays above the nav.
+One Period moved from y=563 to y=338. The sampled player profile fit
+both versions. The new Ratings tab also gives a direct path to grades
+when season stats and history make the profile longer.
+
+The mobile test covers selection and review and discards its proposal.
+It does not exercise a negotiated signing or finalize a trade. Chromium
+viewport tests do not validate physical Android, iOS or installed PWAs.
+
+Local verification passed nine Node suites with seed 31337, 96 Chromium
+checks, scroll restoration and version lockstep.
+
+## v2.19.2 — Draft room, inbox and calendar controls
+
+At 390 × 844 CSS pixels, Chromium rendered the same generated Cleveland
+club, 60 synthetic letters and 350-player amateur class on 697ee54 and
+v2.19.2. Both views used the same on-clock turn after at least 10 picks.
+The board now shows ten players per page. The inbox shows eight letters
+per page with an independently scrolling body and pinned actions.
+
+| Measurement in CSS pixels | v2.19.1 | v2.19.2 |
+| --- | ---: | ---: |
+| Home document height | 844 | 844 |
+| Big Board document height | 3479 | 915 |
+| Live room document height | 4494 | 1107 |
+| First available prospect, top from viewport edge | 1319 | 514 |
+| Full inbox modal scroll height | 3443 | 844 |
+
+The regular-season shortcut now lives in Menu under Simulation Stops.
+Tests check both Cancel and confirmation, then run week, month and
+season controls from June 29 through the June 30 draft stop. The
+separate October simulation control remains on the postseason card.
+
+The full smoke suite reproduced an Opening Day test failure when an
+IL decision appeared. The browser returned the displayed uppercase
+title through innerText. A case-sensitive matcher then looked for
+Continue instead of Let the AI Decide. The test now reads textContent,
+preserves the unexpected-dialog failure and forces an IL call-up on
+every run to exercise this branch. No roster logic changed.
+
+Local results were nine passing Node suites at seed 31337, 122 passing
+Chromium checks, successful scroll restoration and version lockstep.
+Physical Android and iOS devices were not tested.
+
+## v2.19.3 Menu
+
+In Chromium at 390 × 844, the same generated Cleveland save with a
+preseason issue produced a 1,673 px Menu in v2.19.2. The Monday paper
+control began at roughly 1,346 px and the Guide body was 2,955 px tall.
+In v2.19.3 each of the four sections fit the 844 px viewport with this
+fixture. Monday paper began at 692 px in Simulation. Larger archives
+and smaller screens can still scroll.
+
+The old five-row limit hid the oldest retained special when a weekly
+edition was current. The new list exposes all six and deduplicates a
+current special by kind and date. At 320 × 640, scrolling to the last
+switch and opening Guide initially left the top of the section above
+the viewport. A section change now resets window scroll. Both cases
+have permanent coverage in browser_menu.js.
+
+All nine Node suites passed at seed 31337. Chromium passed 137 checks
+including 15 Menu checks, with no uncaught page errors. Scroll locking
+and restoration and version lockstep passed. No physical Android or
+iOS device was tested.

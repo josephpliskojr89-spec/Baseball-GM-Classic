@@ -1,13 +1,7 @@
 'use strict';
-const fs = require('fs'), path = require('path'), http = require('http');
-const { chromium } = require('playwright');
-const ROOT = require('path').join(__dirname, '..');
-function findChrome() { if (process.env.CHROME_BIN) return process.env.CHROME_BIN; const base = '/opt/pw-browsers'; for (const d of fs.readdirSync(base)) { if (!d.startsWith('chromium')) continue; for (const c of [path.join(base, d, 'chrome-linux', 'chrome'), path.join(base, d, 'chrome-linux64', 'chrome')]) if (fs.existsSync(c)) return c; } return null; }
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
-const server = http.createServer((req, res) => { const url = req.url.split('?')[0]; const file = path.join(ROOT, url === '/' ? 'index.html' : url.slice(1)); if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' }); res.end(fs.readFileSync(file)); });
+const { startBrowser } = require('./browser_runtime');
 (async () => {
-  await new Promise((r) => server.listen(0, '127.0.0.1', r)); const port = server.address().port;
-  const browser = await chromium.launch({ executablePath: findChrome() });
+  const { browser, server, port } = await startBrowser();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(`http://127.0.0.1:${port}/`); await page.waitForSelector('#btnNewGame'); await page.click('#btnNewGame');

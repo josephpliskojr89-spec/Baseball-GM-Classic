@@ -11,7 +11,7 @@ window.BBGM_UI_FRONTOFFICE = (function () {
   function renderFreeAgents(container, state) {
     const players = state.players;
     const userTeam = state.league.teams.find((t) => t.id === state.meta.userTeamId);
-    const payroll = FA().computePayroll(userTeam, players);
+    const payroll = FA().payrollLedger(userTeam, players);
 
     const bar = U.el('div', { class: 'card', style: { padding: '10px 12px', 'margin-bottom': '10px' } });
     bar.appendChild(U.el('div', { class: 'card-title' },
@@ -19,23 +19,38 @@ window.BBGM_UI_FRONTOFFICE = (function () {
         ? `Free Agency — period ${state.faMarket ? state.faMarket.round : 0}/${state.faMarket ? state.faMarket.totalRounds : 8}`
         : 'Free Agents'));
     bar.appendChild(U.el('div', { class: 'muted', style: { 'font-size': '12px' } },
-      `Payroll $${payroll.toFixed(1)}M of $${userTeam.payrollBase}M budget`));
+      `Payroll $${payroll.toFixed(2)}M of $${userTeam.payrollBase}M budget`));
     container.appendChild(bar);
 
     renderTeamNeeds(container, state, userTeam);
 
-    // Position filter (0.48.0) — same chips as the Trade Finder, so
-    // shopping the market works like shopping the trade block.
-    const posBar = U.el('div', { class: 'filter-bar', style: { 'margin-bottom': '10px', 'flex-wrap': 'wrap', 'overflow-x': 'visible' } });
-    for (const pos of ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH', 'SP', 'RP']) {
-      posBar.appendChild(U.el('button', {
-        class: `filter-chip${faPos === pos ? ' active' : ''}`,
-        on: { click: () => { faPos = faPos === pos ? null : pos; window.BBGM_MAIN.refresh(); } },
-      }, pos));
+    const winter = state.meta.offseasonPhase === 'freeAgency' && state.faMarket;
+    if (!winter) offersOnly = false;
+    const filters = U.el('div', { class: 'market-filters' });
+    const pos = U.el('select', { 'aria-label': 'Position', on: { change: e => {
+      faPos = e.target.value || null;
+      faPage = 0;
+      window.BBGM_MAIN.refresh();
+    } } });
+    for (const key of ['', ...window.BBGM_CONSTANTS.POSITIONS]) {
+      pos.appendChild(U.el('option', { value: key }, key || 'All positions'));
     }
-    container.appendChild(posBar);
+    pos.value = faPos || '';
+    filters.appendChild(pos);
+    if (winter) {
+      filters.appendChild(U.el('button', {
+        class: 'btn-secondary btn-sm', 'aria-pressed': String(offersOnly),
+        on: { click: () => {
+          offersOnly = !offersOnly;
+          faPos = null;
+          faPage = 0;
+          window.BBGM_MAIN.refresh();
+        } },
+      }, `My offers (${winter.userOffers.length})`));
+    }
+    container.appendChild(filters);
 
-    if (state.meta.offseasonPhase === 'freeAgency' && state.faMarket) {
+    if (winter) {
       renderMarket(container, state, userTeam);
     } else {
       renderInSeasonPool(container, state, userTeam);
@@ -49,9 +64,7 @@ window.BBGM_UI_FRONTOFFICE = (function () {
   function renderTeamNeeds(container, state, userTeam) {
     const rep = TRADES().needsReport(userTeam, state.players,
       state.meta.offseasonPhase === 'freeAgency' ? state.faMarket : null);
-    const card = U.el('div', { class: 'card', style: { 'margin-bottom': '10px' } });
-    card.appendChild(U.el('div', { class: 'card-title' }, 'Team Needs'));
-
+    const card = U.el('details', { class: 'desk-details' });
     const lines = [];
     for (const w of rep.weakStarters) {
       lines.push(w.name
@@ -63,6 +76,7 @@ window.BBGM_UI_FRONTOFFICE = (function () {
     }
     for (const s of rep.shortfalls) lines.push(s.label);
 
+    card.appendChild(U.el('summary', {}, `Team needs (${lines.length})`));
     if (!lines.length) {
       card.appendChild(U.el('p', { class: 'muted', style: { 'font-size': '12px' } },
         'No glaring holes — the front office likes the roster as built.'));
@@ -86,23 +100,31 @@ window.BBGM_UI_FRONTOFFICE = (function () {
       : needSet.has(p.primaryPosition);
   }
 
+  // Both pools use a bounded window. Clamp after signings or withdrawals.
+  function marketPage(container, rows) {
+    return U.pageRows(container, rows, 10, 'Player range', faPage, page => {
+      faPage = page;
+      window.BBGM_MAIN.refresh();
+    });
+  }
+
   function renderMarket(container, state, userTeam) {
     const players = state.players;
     const market = state.faMarket;
+    const myOffers = new Map(market.userOffers.map(o => [o.playerId, o]));
     const open = market.entries.filter((e) => {
       const p = players[e.playerId];
-      if (e.signedTeamId || !p || p.retired) return false;
+      if (e.signedTeamId || !p || p.retired || (offersOnly && !myOffers.has(e.playerId))) return false;
       return !faPos || p.primaryPosition === faPos;
     });
     if (!open.length) {
       container.appendChild(U.el('div', { class: 'empty-state' },
-        faPos ? `Nobody at ${faPos} left on the market.` : 'The market is picked clean.'));
+        offersOnly ? 'No standing offers match this view.' : faPos ? `Nobody at ${faPos} left on the market.` : 'The market is picked clean.'));
       return;
     }
-    const myOffers = new Set(market.userOffers.map((o) => o.playerId));
     const needSet = new Set(TRADES().teamNeeds(userTeam, players));
-    const list = U.el('div', { class: 'roster-list' });
-    for (const entry of open.slice(0, 80)) {
+    const list = U.el('div', { class: 'roster-list compact-roster' });
+    for (const entry of marketPage(container, open)) {
       const p = players[entry.playerId];
       const row = U.el('button', {
         class: 'roster-row',
@@ -110,14 +132,18 @@ window.BBGM_UI_FRONTOFFICE = (function () {
       });
       row.appendChild(U.posBadge(p));
       const info = U.el('div', { class: 'player-row-info' });
-      info.appendChild(U.el('div', { class: 'player-row-name' },
-        p.name + (myOffers.has(p.id) ? '  📝' : '')));
-      let meta = `Age ${p.age} • OVR ${U.gradeFor(ROSTER().overall(p))} • asking ${entry.askYears} yr / $${entry.askTotal}M`;
+      info.appendChild(U.el('div', { class: 'player-row-name' }, p.name));
+      const offer = myOffers.get(p.id);
+      if (offer) {
+        info.appendChild(U.el('div', { class: 'offer-line' },
+          `Offered ${offer.years} yr / $${offer.total}M`));
+      }
+      let meta = `Age ${p.age} • OVR ${U.gradeFor(ROSTER().overall(p))} • asking ${entry.askYears} yr / $${FA().offerAsk(entry)}M`;
       if (entry.offersThisRound) meta += ` • ${entry.offersThisRound} team${entry.offersThisRound > 1 ? 's' : ''} in`;
       const metaEl = U.el('div', { class: 'player-row-meta' }, meta);
       if (fillsNeed(needSet, p)) {
         metaEl.appendChild(U.el('span', {
-          style: { color: 'var(--chrome-primary, var(--accent, #58a6ff))', 'font-weight': '600' },
+          style: { color: 'var(--amber-bright)', 'font-weight': '600' },
         }, ' • fills need'));
       }
       info.appendChild(metaEl);
@@ -130,10 +156,11 @@ window.BBGM_UI_FRONTOFFICE = (function () {
   function showFAModal(state, entry) {
     const p = state.players[entry.playerId];
     const market = state.faMarket;
+    const ask = FA().offerAsk(entry);
     const myOffer = market.userOffers.find((o) => o.playerId === p.id);
     const body = U.el('div');
     const lines = [
-      `Asking: ${entry.askYears} yr / $${entry.askTotal}M ($${entry.askAAV}M AAV)`,
+      `Asking: ${entry.askYears} yr / $${ask}M ($${entry.askAAV}M AAV)`,
     ];
     const prefs = FA().prefsText(entry);
     if (prefs) lines.push(`Word is he ${prefs}.`);
@@ -147,18 +174,19 @@ window.BBGM_UI_FRONTOFFICE = (function () {
     const offerBtn = (label, years, total) => ({
       label, kind: 'primary',
       onClick: () => {
-        const err = FA().makeUserOffer(state, p.id, years, Math.round(total * 10) / 10);
+        const err = FA().makeUserOffer(state, p.id, years, total);
         if (err) { U.showToast(err, 'danger', 4500); return true; }
+        const submitted = market.userOffers.find(o => o.playerId === p.id);
         window.BBGM_STATE.set(state);
-        U.showToast(`Offer in: ${years} yr / $${(Math.round(total * 10) / 10)}M for ${p.name}.`, 'success');
+        U.showToast(`Offer in: ${years} yr / $${submitted.total}M for ${p.name}.`, 'success');
         window.BBGM_MAIN.refresh();
         return true;
       },
     });
     const actions = [
-      offerBtn(`Meet ask (${entry.askYears}y/$${entry.askTotal}M)`, entry.askYears, entry.askTotal),
-      offerBtn(`Lowball −15%`, entry.askYears, entry.askTotal * 0.85),
-      offerBtn(`Blow away +20%`, entry.askYears, entry.askTotal * 1.2),
+      offerBtn(`Meet ask (${entry.askYears}y/$${ask}M)`, entry.askYears, ask),
+      offerBtn(`Lowball −15%`, entry.askYears, ask * 0.85),
+      offerBtn(`Blow away +20%`, entry.askYears, ask * 1.2),
     ];
     if (myOffer) {
       actions.push({
@@ -191,8 +219,8 @@ window.BBGM_UI_FRONTOFFICE = (function () {
     container.appendChild(U.el('p', { class: 'muted', style: { 'font-size': '12px', 'margin-bottom': '8px' } },
       'In-season signings are minor-league deals — the player reports to AAA (bible 16.9).'));
     const needSet = new Set(TRADES().teamNeeds(userTeam, state.players));
-    const list = U.el('div', { class: 'roster-list' });
-    for (const p of pool.slice(0, faShown)) {
+    const list = U.el('div', { class: 'roster-list compact-roster' });
+    for (const p of marketPage(container, pool)) {
       // Card-first (0.64.1): the row opens the PROFILE; the sign action
       // lives on the card — the old flow confirmed a deal for a player
       // the user had never even looked at.
@@ -211,7 +239,7 @@ window.BBGM_UI_FRONTOFFICE = (function () {
         (playing ? ` • playing in the ${playing}` : ''));
       if (fillsNeed(needSet, p)) {
         metaEl.appendChild(U.el('span', {
-          style: { color: 'var(--chrome-primary, var(--accent, #58a6ff))', 'font-weight': '600' },
+          style: { color: 'var(--amber-bright)', 'font-weight': '600' },
         }, ' • fills need'));
       }
       info.appendChild(metaEl);
@@ -219,15 +247,6 @@ window.BBGM_UI_FRONTOFFICE = (function () {
       list.appendChild(row);
     }
     container.appendChild(list);
-    // Nobody vanishes below the fold (v2.13.1): the pool pages instead
-    // of silently truncating — a just-released player is always findable.
-    if (pool.length > faShown) {
-      container.appendChild(U.el('button', {
-        class: 'btn-secondary btn-sm',
-        style: { 'margin-top': '10px', width: '100%' },
-        on: { click: () => { faShown += 50; window.BBGM_MAIN.refresh(); } },
-      }, `Show more (${pool.length - faShown} more in the pool)`));
-    }
   }
 
   // ---------- Trade Center ----------
@@ -236,9 +255,8 @@ window.BBGM_UI_FRONTOFFICE = (function () {
   let draft = null;
   let finderPos = null; // Trade Finder position filter (0.34.0)
   let faPos = null;     // Free agency position filter (0.48.0)
-  let faShown = 50;     // FA pool page size (v2.13.1 — the silent top-50
-                        // cap made a DFA'd fringe arm look DELETED: he
-                        // cleared to a 200+ man pool below the fold)
+  let faPage = 0;
+  let offersOnly = false;
 
   // Trade Finder (0.34.0): pick a position, see who around the league
   // might actually move — computed from the same team-perspective values
@@ -286,7 +304,7 @@ window.BBGM_UI_FRONTOFFICE = (function () {
         `${t ? t.abbr : '?'} • ${t ? t.competitiveWindow : ''} • ` +
         `$${((p.contract && p.contract.annualSalary) || 0).toFixed(1)}M × ${(p.contract && p.contract.years) || 0}y`);
       meta.appendChild(U.el('span', {
-        style: { color: 'var(--chrome-primary, var(--accent, #58a6ff))', 'font-weight': '600' },
+        style: { color: 'var(--amber-bright)', 'font-weight': '600' },
       }, ` • ${f.label}`));
       info.appendChild(meta);
       row.appendChild(info);
@@ -335,12 +353,11 @@ window.BBGM_UI_FRONTOFFICE = (function () {
     // instead of the full card.
     renderTeamNeeds(container, state, userTeam);
 
-    renderTradeFinder(container, state, userTeam);
-
     container.appendChild(U.el('button', {
       class: 'btn-primary', style: { width: '100%', margin: '12px 0' },
       on: { click: () => pickTradePartner(state) },
     }, 'New Trade Proposal…'));
+    renderTradeFinder(container, state, userTeam);
     container.appendChild(U.el('p', { class: 'muted', style: { 'font-size': '12px' } },
       'Pick a partner, build a package, and their front office will accept, counter, or reject ' +
       'based on their competitive window and owner.'));
@@ -495,6 +512,7 @@ window.BBGM_UI_FRONTOFFICE = (function () {
         class: 'roster-row',
         on: { click: () => {
           U.closeModal();
+          window.scrollTo(0, 0);
           draft = { teamId: t.id, give: [], get: [], cashGive: 0, cashGet: 0 };
           window.BBGM_MAIN.refresh();
         }},
@@ -541,27 +559,28 @@ window.BBGM_UI_FRONTOFFICE = (function () {
     const myNeeds = TRADES().teamNeeds(userTeam, players);
     if (myNeeds.length) {
       head.appendChild(U.el('div', {
-        style: { 'font-size': '12px', color: 'var(--chrome-primary, var(--accent, #58a6ff))', 'margin-top': '2px' },
+        style: { 'font-size': '12px', color: 'var(--amber-bright)', 'margin-top': '2px' },
       }, `You need: ${myNeeds.join(', ')}`));
     }
     container.appendChild(head);
 
-    const section = (title, team, listIds, mine) => {
-      container.appendChild(U.el('div', { class: 'card-title', style: { 'margin-top': '10px' } }, title));
-      const list = U.el('div', { class: 'roster-list' });
-      const selected = mine ? draft.give : draft.get;
+    const mine = draft.page === 2;
+    const club = mine ? userTeam : partner;
+    const selected = mine ? draft.give : draft.get;
+    const side = mine ? 'giveView' : 'getView';
+    const section = (panel, listIds) => {
+      const list = U.el('div', { class: 'roster-list compact-roster' });
       const ids = listIds.filter((id) => players[id]);
       for (const id of ids) {
         const p = players[id];
         const isSel = selected.includes(id);
         const row = U.el('button', {
           class: 'roster-row',
-          style: isSel ? { outline: '2px solid var(--accent)' } : {},
+          'aria-pressed': String(isSel),
           on: { click: () => {
-            const arr = mine ? draft.give : draft.get;
-            const i = arr.indexOf(id);
-            if (i >= 0) arr.splice(i, 1);
-            else if (arr.length < 4) arr.push(id); // 4-for-4 cap (15.2)
+            const i = selected.indexOf(id);
+            if (i >= 0) selected.splice(i, 1);
+            else if (selected.length < 4) selected.push(id); // 4-for-4 cap (15.2)
             else { U.showToast('Four players max per side.', 'warning'); return; }
             window.BBGM_MAIN.refresh();
           }},
@@ -575,7 +594,31 @@ window.BBGM_UI_FRONTOFFICE = (function () {
         row.appendChild(info);
         list.appendChild(row);
       }
-      container.appendChild(list);
+      panel.appendChild(ids.length ? list : U.el('p', { class: 'empty-state' }, 'No players in this group.'));
+    };
+
+    const picker = () => {
+      container.appendChild(U.el('div', { class: 'card-title' },
+        `${mine ? 'You send' : 'You receive'} · ${selected.length} of 4 selected`));
+      U.sections(container, 'Trade players', [
+        ['active', 'Roster'], ['farm', 'Minors'], ['picked', 'Selected'],
+      ], draft[side], (panel, key) => {
+        draft[side] = key;
+        section(panel, key === 'picked' ? selected : key === 'farm' ? club.minors || [] : club.roster);
+      });
+    };
+    const moneyPanel = () => {
+      const key = mine ? 'giveOpen' : 'getOpen';
+      const cash = mine ? draft.cashGive : draft.cashGet;
+      const pool = mine ? draft.poolGive : draft.poolGet;
+      const details = U.el('details', { class: 'desk-details' }, [
+        U.el('summary', {}, `Cash $${cash || 0}M · Intl. pool $${(pool || 0).toFixed(2)}M`),
+      ]);
+      details.open = !!draft[key];
+      details.addEventListener('toggle', () => {
+        if (details.isConnected && draft) draft[key] = details.open;
+      });
+      return details;
     };
 
     // Money steppers (0.36.0). Cash is PAYROLL money in $1M steps (cap
@@ -612,14 +655,12 @@ window.BBGM_UI_FRONTOFFICE = (function () {
         : 'Int\'l pool space trades reopen with the next signing class.');
     const discardBtn = () => U.el('button', {
       class: 'btn-secondary', style: { flex: '1' },
-      on: { click: () => { draft = null; window.BBGM_MAIN.refresh(); } },
+      on: { click: () => { draft = null; window.scrollTo(0, 0); window.BBGM_MAIN.refresh(); } },
     }, 'Discard');
 
     if (draft.page === 1) {
       // ---- Page 1: their side — pick who you want. ----
-      section(`You receive (${draft.get.length} picked)`, partner,
-        partner.roster.concat(partner.minors || []), false);
-      const cashRow = U.el('div', { class: 'card', style: { padding: '10px 12px', 'margin-top': '10px' } });
+      const cashRow = moneyPanel();
       cashRow.appendChild(mkStepper('Cash you receive', 'cashGet', 1, 20));
       cashRow.appendChild(cashNote());
       if (poolOpen) {
@@ -629,7 +670,8 @@ window.BBGM_UI_FRONTOFFICE = (function () {
       cashRow.appendChild(poolNote());
       container.appendChild(cashRow);
 
-      const actions = U.el('div', { style: { display: 'flex', gap: '8px', margin: '12px 0' } });
+      picker();
+      const actions = U.el('div', { class: 'trade-actions' });
       actions.appendChild(U.el('button', {
         class: 'btn-primary', style: { flex: '2' },
         on: { click: () => {
@@ -645,9 +687,7 @@ window.BBGM_UI_FRONTOFFICE = (function () {
     }
 
     // ---- Page 2: your side — build the offer and propose. ----
-    section(`You send (${draft.give.length} picked)`, userTeam,
-      userTeam.roster.concat(userTeam.minors || []), true);
-    const cashRow = U.el('div', { class: 'card', style: { padding: '10px 12px', 'margin-top': '10px' } });
+    const cashRow = moneyPanel();
     cashRow.appendChild(mkStepper('Cash you send', 'cashGive', 1, 20));
     cashRow.appendChild(cashNote());
     if (poolOpen) {
@@ -658,20 +698,20 @@ window.BBGM_UI_FRONTOFFICE = (function () {
     // Live payroll impact of the money in this deal (0.36.0).
     const netCash = (draft.cashGive || 0) - (draft.cashGet || 0);
     if (netCash !== 0) {
-      const payroll = FA().computePayroll(userTeam, players);
+      const payroll = FA().payrollLedger(userTeam, players);
       cashRow.appendChild(U.el('p', {
         style: { 'font-size': '12px', 'font-weight': '600', 'margin-top': '4px',
           color: netCash > 0 ? 'var(--danger, #e25c5c)' : 'var(--success, #3fb950)' },
       }, `Payroll impact: ${netCash > 0 ? '+' : '−'}$${Math.abs(netCash)}M this season ` +
-         `($${payroll.toFixed(1)}M now, $${(payroll + netCash).toFixed(1)}M after)`));
+         `($${payroll.toFixed(2)}M now, $${(payroll + netCash).toFixed(2)}M after)`));
     }
     container.appendChild(cashRow);
 
     // Deal at a glance (0.22.2): the selected package, both sides, with
     // full comparison rows — no hopping between team pages to weigh it.
     if (draft.give.length || draft.get.length) {
-      const glance = U.el('div', { class: 'card', style: { padding: '10px 12px', 'margin-top': '10px' } });
-      glance.appendChild(U.el('div', { class: 'card-title' }, 'Deal at a Glance'));
+      const glance = U.el('details', { class: 'desk-details' });
+      glance.appendChild(U.el('summary', {}, `Deal at a Glance · ${draft.give.length} out / ${draft.get.length} in`));
       glance.appendChild(tradeCompareSection(state, 'You send',
         draft.give.map((id) => players[id]).filter(Boolean)));
       glance.appendChild(tradeCompareSection(state, `You receive from ${partner.abbr}`,
@@ -688,7 +728,8 @@ window.BBGM_UI_FRONTOFFICE = (function () {
       container.appendChild(glance);
     }
 
-    const actions = U.el('div', { style: { display: 'flex', gap: '8px', margin: '12px 0' } });
+    picker();
+    const actions = U.el('div', { class: 'trade-actions' });
     actions.appendChild(U.el('button', {
       class: 'btn-primary', style: { flex: '2' },
       on: { click: () => submitProposal(state, userTeam, partner) },
@@ -1125,6 +1166,7 @@ window.BBGM_UI_FRONTOFFICE = (function () {
   function startTradeFor(state, p) {
     draft = { teamId: p.teamId, give: [], get: [p.id], cashGive: 0, cashGet: 0, page: 1 };
     window.BBGM_MAIN.navigate('gm', { tab: 'trades' });
+    window.scrollTo(0, 0);
   }
 
   // ---- Finances (0.51.0) ---------------------------------------------------
@@ -1171,10 +1213,10 @@ window.BBGM_UI_FRONTOFFICE = (function () {
     container.appendChild(head);
 
     // ---- Player payroll ----
-    const payroll = FA.computePayroll(team, players);
+    const payroll = FA.payrollLedger(team, players);
     const pc = U.el('div', { class: 'card', style: { 'margin-bottom': '10px' } });
     pc.appendChild(U.el('div', { class: 'card-title' }, 'Player Payroll'));
-    pc.appendChild(ledgerRow('Committed', `$${payroll.toFixed(1)}M of $${team.payrollBase}M`));
+    pc.appendChild(ledgerRow('Committed', `$${payroll.toFixed(2)}M of $${team.payrollBase}M`));
     pc.appendChild(budgetBar(payroll, team.payrollBase));
     if (team.tradeCash && ((team.tradeCash.out || 0) || (team.tradeCash.in || 0))) {
       if (team.tradeCash.out) pc.appendChild(ledgerRow('Cash sent in trades', `+$${team.tradeCash.out.toFixed(1)}M`, { muted: true }));

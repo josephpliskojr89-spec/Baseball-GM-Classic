@@ -66,65 +66,62 @@ window.BBGM_UI_DASHBOARD = (function () {
       container.appendChild(renderPostseasonCard(state, team));
     } else {
       // Today's status card
-      container.appendChild(renderTodayCard(state, team));
-
-      // Quick actions
-      container.appendChild(renderQuickActions(state, team));
+      const today = renderTodayCard(state, team);
+      today.appendChild(renderQuickActions(state));
+      container.appendChild(today);
     }
 
-    // Recent results
-    container.appendChild(U.el('div', { class: 'section-header' }, [
-      U.el('h3', {}, 'Recent Games'),
-    ]));
-    container.appendChild(renderRecentResults(state, team));
-
-    // Division standings snippet
-    container.appendChild(U.el('div', { class: 'section-header' }, [
-      U.el('h3', {}, `${team.division} Division`),
-    ]));
-    container.appendChild(renderDivisionSnippet(state, team));
-
-    // News feed
-    if (state.news && state.news.length > 0) {
-      container.appendChild(U.el('div', { class: 'section-header' }, [
-        U.el('h3', {}, 'League News'),
+    const letter = (state.inbox || []).find(m => !m.read);
+    if (letter) {
+      container.appendChild(U.el('button', {
+        class: 'desk-letter',
+        on: { click: () => window.BBGM_MAIN.showInboxMessage(letter.id) },
+      }, [
+        U.el('span', { class: 'wire-dot' }),
+        U.el('span', { class: 'wire-info' }, [
+          U.el('span', { class: 'desk-kicker' }, 'Unread · ' + letter.from),
+          U.el('strong', {}, letter.subject),
+        ]),
+        U.el('span', { 'aria-hidden': 'true' }, '›'),
       ]));
-      container.appendChild(renderNewsFeed(state));
     }
+
+    const choices = [['recent', 'Recent Games'], ['division', team.division + ' Division']];
+    if (state.news && state.news.length) choices.push(['news', 'League News']);
+    const initial = updateView || (team.seasonRecord.w + team.seasonRecord.l ? 'recent' : 'division');
+    U.sections(container, 'Club updates', choices, initial, (panel, key) => {
+      updateView = key;
+      if (key === 'recent') panel.appendChild(renderRecentResults(state, team));
+      else if (key === 'division') panel.appendChild(renderDivisionSnippet(state, team));
+      else panel.appendChild(renderNewsFeed(state));
+    });
   }
+
+  let updateView;
 
   function renderTodayCard(state, team) {
     const today = state.meta.currentDate;
     const games = state.league.schedule.games || [];
 
-    // Find user team's next/today game
-    const userGame = games.find((g) => !g.played && (g.homeId === team.id || g.awayId === team.id));
-    let next = null;
-    let isToday = false;
-    if (userGame) {
-      next = userGame;
-      isToday = D.eq(userGame.date, today);
-    }
-
-    const card = U.el('div', { class: 'card' });
-    card.appendChild(U.el('div', { class: 'card-title' },
-      isToday ? 'Today' : (next ? 'Next Game' : 'No Upcoming Game')));
-
+    const schedule = games.filter(g => g.homeId === team.id || g.awayId === team.id);
+    const next = schedule.find(g => !g.played);
+    const card = U.el('div', { class: 'card game-desk' });
     if (next) {
-      const isHome = next.homeId === team.id;
-      const opp = state.league.teams.find((t) => t.id === (isHome ? next.awayId : next.homeId));
-      const row = U.el('div', { class: 'game-line' });
-      const left = U.el('div', { class: 'team-line' });
-      left.appendChild(U.teamCap(opp));
-      left.appendChild(U.el('span', { class: 'name' },
-        `${isHome ? 'vs' : '@'} ${opp.name}`));
-      row.appendChild(left);
-      const date = isToday ? 'Today' : D.format(next.date, 'date');
-      row.appendChild(U.el('span', { class: 'score' }, date));
-      card.appendChild(row);
-      const vsRecord = `${opp.seasonRecord.w}-${opp.seasonRecord.l}`;
-      card.appendChild(U.el('div', { class: 'game-card-summary' },
-        `${opp.abbr}: ${vsRecord}`));
+      const home = next.homeId === team.id;
+      const opp = state.league.teams.find(t => t.id === (home ? next.awayId : next.homeId));
+      const when = D.eq(next.date, today) ? 'Today' : 'Next · ' + D.format(next.date, 'date');
+      const record = opp.seasonRecord;
+      card.appendChild(U.el('div', { class: 'desk-matchup' }, [
+        U.teamCap(opp),
+        U.el('div', {}, [
+          U.el('div', { class: 'desk-kicker' }, when + (home ? ' · Home' : ' · Away')),
+          U.el('strong', {}, opp.name),
+        ]),
+        U.el('div', { class: 'desk-record' }, [
+          U.el('span', {}, 'Game ' + (schedule.indexOf(next) + 1) + '/' + schedule.length),
+          U.el('strong', {}, record.w + '–' + record.l),
+        ]),
+      ]));
     } else if (isAfterSeason(state)) {
       card.appendChild(U.el('p', {}, 'Regular season is over.'));
     } else if (isOffseason(state)) {
@@ -261,7 +258,7 @@ window.BBGM_UI_DASHBOARD = (function () {
   }
 
   function renderOffseasonCard(state, team) {
-    const card = U.el('div', { class: 'card' });
+    const card = U.el('div', { class: 'card winter-card' });
     const market = state.faMarket || { round: 0, totalRounds: 8, entries: [], userOffers: [] };
     const year = (state.arb && state.arb.year) || state.meta.currentDate.year;
     card.appendChild(U.el('div', { class: 'card-title' },
@@ -306,11 +303,13 @@ window.BBGM_UI_DASHBOARD = (function () {
       `period ${market.round}/${market.totalRounds} • ${unsigned} unsigned`,
       () => window.BBGM_MAIN.navigate('gm', { tab: 'freeagents' })));
     cal.appendChild(calRow('○', 'Spring training', 'position battles resolve at Opening Day'));
-    card.appendChild(cal);
+    const calendar = U.el('details', { class: 'desk-details' }, [
+      U.el('summary', {}, 'Offseason calendar'), cal,
+    ]);
 
     const payroll = window.BBGM_FA.computePayroll(team, window.BBGM_STATE.get().players);
     card.appendChild(U.el('p', { style: { 'font-size': '13px', 'margin-bottom': '10px' } },
-      `${unsigned} free agents on the market • ${market.userOffers.length} offer${market.userOffers.length !== 1 ? 's' : ''} out • ` +
+      `Period ${market.round}/${market.totalRounds} • ${unsigned} available • ${market.userOffers.length} offer${market.userOffers.length !== 1 ? 's' : ''} out • ` +
       `payroll $${payroll.toFixed(1)}M of $${team.payrollBase}M`));
 
     if (arb && tendered > 0) {
@@ -330,7 +329,7 @@ window.BBGM_UI_DASHBOARD = (function () {
       class: 'btn-primary btn-sm', style: { width: '100%', 'margin-bottom': '8px' },
       on: { click: () => window.BBGM_MAIN.advanceFAToEvent() },
     }, 'Sim to Next Event ▶▶'));
-    const grid = U.el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } });
+    const grid = U.el('div', { class: 'winter-actions' });
     grid.appendChild(U.el('button', {
       class: 'btn-secondary btn-sm', style: { flex: '1 1 calc(50% - 4px)' },
       on: { click: () => window.BBGM_MAIN.advanceFAPeriod() },
@@ -356,6 +355,7 @@ window.BBGM_UI_DASHBOARD = (function () {
       }},
     }, 'Finish Offseason & Start Season'));
     card.appendChild(grid);
+    card.appendChild(calendar);
     return card;
   }
 
@@ -405,7 +405,7 @@ window.BBGM_UI_DASHBOARD = (function () {
               date: { ...state.meta.currentDate },
               body: `You non-tender <strong>${result.player.name}</strong> — ` +
                     `he joins the free-agent market` +
-                    (result.entry ? ` seeking ${result.entry.askYears} yr / $${result.entry.askTotal}M` : '') + `.`,
+                    (result.entry ? ` seeking ${result.entry.askYears} yr / $${window.BBGM_FA.offerAsk(result.entry)}M` : '') + `.`,
             });
             window.BBGM_STATE.set(state);
             U.showToast(`${result.player.name} non-tendered.`, 'info');
@@ -428,36 +428,27 @@ window.BBGM_UI_DASHBOARD = (function () {
     });
   }
 
-  function renderQuickActions(state, team) {
-    const card = U.el('div', { class: 'card', style: { padding: '12px' } });
-
-    // Prominent full-width "Simulate Season" button — useful for quickly
-    // generating full-season stats while testing.
-    card.appendChild(U.el('button', {
-      class: 'btn-primary btn-sm',
-      style: { width: '100%', 'margin-bottom': '8px' },
-      on: { click: () => window.BBGM_MAIN.simToSeasonEnd() }
-    }, 'Simulate Season ▶▶'));
-
-    const grid = U.el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } });
-    grid.appendChild(U.el('button', {
-      class: 'btn-secondary btn-sm', style: { flex: '1 1 calc(50% - 4px)' },
-      on: { click: () => window.BBGM_MAIN.simToNextEvent() }
-    }, 'Sim 7 Days'));
-    grid.appendChild(U.el('button', {
-      class: 'btn-secondary btn-sm', style: { flex: '1 1 calc(50% - 4px)' },
-      on: { click: () => window.BBGM_MAIN.simToEndOfMonth() }
-    }, 'Sim to End of Month'));
-    grid.appendChild(U.el('button', {
-      class: 'btn-secondary btn-sm', style: { flex: '1 1 calc(50% - 4px)' },
-      on: { click: () => window.BBGM_MAIN.navigate('team') }
-    }, 'View Roster'));
-    grid.appendChild(U.el('button', {
-      class: 'btn-secondary btn-sm', style: { flex: '1 1 calc(50% - 4px)' },
-      on: { click: () => window.BBGM_MAIN.navigate('league') }
-    }, 'Standings'));
-    card.appendChild(grid);
-    return card;
+  function renderQuickActions(state) {
+    const main = window.BBGM_MAIN;
+    const wrap = U.el('div');
+    const action = (label, click, primary = false) => U.el('button', {
+      class: (primary ? 'btn-primary' : 'btn-secondary') + ' btn-sm', on: { click },
+    }, label);
+    const paused = state.pendingDecisions?.length ||
+      window.BBGM_DRAFT.draftDayPending(state, state.meta.currentDate) ||
+      window.BBGM_INTL.windowPending(state, state.meta.currentDate);
+    if (!paused && D.compare(state.meta.currentDate, state.league.schedule.seasonEnd) < 0) {
+      wrap.appendChild(U.el('div', { class: 'home-actions sim-shortcuts', role: 'group', 'aria-label': 'Simulation' }, [
+        action('Sim 7 Days', () => main.simToNextEvent(), true),
+        action('Month End', () => main.simToEndOfMonth()),
+      ]));
+    }
+    wrap.appendChild(U.el('div', { class: 'home-actions desk-links' }, [
+      action('View Roster', () => main.navigate('team', { tab: 'roster' })),
+      action('Standings', () => main.navigate('league', { tab: 'standings' })),
+      action('Trade Center', () => main.navigate('gm', { tab: 'trades' })),
+    ]));
+    return wrap;
   }
 
   function renderRecentResults(state, team) {

@@ -57,7 +57,7 @@ window.BBGM_UI_PLAYER = (function () {
     const team = state.league.teams.find((t) => t.id === p.teamId);
     const activeTab = tab || 'overview';
 
-    const body = U.el('div');
+    const body = U.el('div', { class: 'player-card' });
     const ovr = Math.round(window.BBGM_ROSTER.overall(p));
     // Scouting fog (bible 5.7 / Phase 13): prospects outside public view
     // render as bands from the user's scouting report, never true numbers.
@@ -119,7 +119,8 @@ window.BBGM_UI_PLAYER = (function () {
     // Tab bar.
     const tabs = U.el('div', { class: 'tabs', style: { 'margin-top': '10px' } });
     const tabDefs = [
-      { key: 'overview', label: 'Overview' },
+      { key: 'overview', label: 'Profile' },
+      { key: 'ratings', label: 'Ratings' },
       { key: 'stats', label: 'Stats' },
       { key: 'contract', label: 'File' },
       { key: 'achievements', label: 'Awards' },
@@ -134,7 +135,8 @@ window.BBGM_UI_PLAYER = (function () {
     body.appendChild(tabs);
     body.appendChild(content);
 
-    if (activeTab === 'stats') renderStatsTab(content, state, p);
+    if (activeTab === 'ratings') renderRatingsTab(content, state, p);
+    else if (activeTab === 'stats') renderStatsTab(content, state, p);
     else if (activeTab === 'contract') renderContractTab(content, state, p);
     else if (activeTab === 'achievements') renderAchievementsTab(content, state, p);
     else renderOverviewTab(content, state, p);
@@ -251,7 +253,7 @@ window.BBGM_UI_PLAYER = (function () {
         return true;
       }});
     }
-    actions.push({ label: 'Close', kind: 'primary', onClick: () => true });
+    actions.push({ label: 'Close', kind: 'secondary', onClick: () => true });
 
     U.showModal({
       title: '',
@@ -392,7 +394,13 @@ window.BBGM_UI_PLAYER = (function () {
     } else {
       body.appendChild(hitterStatGrid(s));
     }
+    // On Opening Day use the empty stats space for the same scouted grades.
+    if (!s || (p.isPitcher ? !s.ipOuts && !s.batting?.pa : !s.pa)) {
+      renderRatingsTab(body, state, p, true);
+    }
+  }
 
+  function renderRatingsTab(body, state, p, preview = false) {
     // Tool grades — through the scouting fog (5.7). Flat card language
     // (v2.8.0, owner mock): one two-column hairline table carries
     // everything — current grades, inline futures for own players 27
@@ -443,6 +451,8 @@ window.BBGM_UI_PLAYER = (function () {
         HUB.appendScoutNotes(body, state, p, 'draft');
       }
     }
+
+    if (preview) return;
 
     // The Scout's Book (0.69.0): the department's stamped potential reads,
     // year over year. The trend is the tell — a sinking card is the bust
@@ -828,7 +838,7 @@ window.BBGM_UI_PLAYER = (function () {
       body,
       fullScreen: true,
       actions: [{ label: 'Back to Card', kind: 'primary', onClick: () => {
-        setTimeout(() => show(p.id), 0);
+        setTimeout(() => show(p.id, 'ratings'), 0);
         return true;
       }}],
     });

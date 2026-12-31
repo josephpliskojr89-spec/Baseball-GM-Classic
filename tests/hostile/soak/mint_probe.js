@@ -1,5 +1,5 @@
 const fs=require('fs'),path=require('path'),vm=require('vm');
-const ROOT='/home/user/Baseball-GM-Classic';
+const ROOT=path.resolve(__dirname, '../../..');
 const files=['js/data/constants.js','js/data/name_pools.js','js/data/intl_name_pools.js','js/data/city_pools.js','js/data/teams.js','js/util/rng.js','js/util/dates.js','js/generation/ballparks.js','js/generation/league.js','js/generation/players.js','js/engine/schedule.js','js/engine/stats.js','js/engine/injuries.js','js/engine/fatigue.js','js/engine/roster.js','js/engine/progression.js','js/engine/minors.js','js/engine/flavorleagues.js','js/engine/trades.js','js/engine/freeagency.js','js/engine/waivers.js','js/engine/staff.js','js/engine/scouting.js','js/engine/draft.js','js/engine/intl.js','js/engine/rule5.js','js/engine/awards.js','js/engine/simulation.js','js/engine/standings.js','js/engine/offseason.js'];
 const sandbox={window:{},console,Math,JSON,Array,Object,Date};vm.createContext(sandbox);
 for(const f of files)vm.runInContext(fs.readFileSync(path.join(ROOT,f),'utf8'),sandbox,{filename:f});

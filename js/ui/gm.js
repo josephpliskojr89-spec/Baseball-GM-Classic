@@ -24,7 +24,7 @@ window.BBGM_UI_GM = (function () {
     for (const t of tabDefs) {
       tabs.appendChild(U.el('button', {
         class: `tab${activeTab === t.key ? ' active' : ''}`,
-        on: { click: () => { activeTab = t.key; render(container, state); } },
+        on: { click: () => { activeTab = t.key; window.scrollTo(0, 0); render(container, state); } },
       }, t.label));
     }
     container.appendChild(tabs);

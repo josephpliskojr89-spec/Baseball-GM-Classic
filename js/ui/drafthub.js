@@ -18,7 +18,8 @@ window.BBGM_UI_DRAFT = (function () {
   let activeTab = 'overview';
   let posFilter = 'ALL';
   let bgFilter = 'ALL';
-  let boardDepth = 50;
+  let boardPage = 0;
+  let boardTurn = '';
 
   function teamOf(state, id) { return state.league.teams.find((t) => t.id === id); }
 
@@ -198,7 +199,7 @@ window.BBGM_UI_DRAFT = (function () {
     for (const t of tabDefs) {
       tabs.appendChild(U.el('button', {
         class: `tab${activeTab === t.key ? ' active' : ''}`,
-        on: { click: () => { activeTab = t.key; render(container, state); } },
+        on: { click: () => { activeTab = t.key; window.scrollTo(0, 0); render(container, state); } },
       }, t.label));
     }
     container.appendChild(tabs);
@@ -217,7 +218,7 @@ window.BBGM_UI_DRAFT = (function () {
   // toward current ability over raw ceiling, so polished near-MLB talent
   // sits above lottery tickets. The band on the right is the user's own
   // scouts' potential read (fog rules unchanged).
-  let top100Depth = 35;
+  let prospectScope = '0';
 
   function renderTop100(container, state) {
     const SCOUT = window.BBGM_SCOUT;
@@ -238,9 +239,29 @@ window.BBGM_UI_DRAFT = (function () {
       return;
     }
 
-    const rows = U.el('div', { class: 'roster-list card', style: { padding: '0' } });
-    let shown = 0;
-    for (let i = 0; i < list.length && shown < top100Depth; i++, shown++) {
+    const choices = [];
+    for (let i = 0; i < list.length; i += 20) {
+      choices.push([String(i), (i + 1) + '–' + Math.min(i + 20, list.length)]);
+    }
+    choices.push(['mine', 'My club'], ['all', 'All']);
+    U.sections(container, 'Prospect ranks', choices, prospectScope, (panel, scope) => {
+      prospectScope = scope;
+      if (scope === 'mine' && !mine) {
+        panel.appendChild(U.el('p', { class: 'empty-state' }, 'No ranked prospects in your organization.'));
+        return;
+      }
+      renderRankedPlayers(panel, state, list, scope);
+    });
+  }
+
+  function renderRankedPlayers(container, state, list, scope) {
+    const SCOUT = window.BBGM_SCOUT;
+    const userTeamId = state.meta.userTeamId;
+    const rows = U.el('div', { class: 'roster-list card compact-roster', style: { padding: '0' } });
+    for (let i = 0; i < list.length; i++) {
+      if (scope === 'mine') {
+        if (list[i].teamId !== userTeamId) continue;
+      } else if (scope !== 'all' && (i < Number(scope) || i >= Number(scope) + 20)) continue;
       const e = list[i];
       const p = state.players[e.id];
       if (!p) continue;
@@ -268,12 +289,7 @@ window.BBGM_UI_DRAFT = (function () {
       rows.appendChild(row);
     }
     container.appendChild(rows);
-    if (shown < list.length) {
-      container.appendChild(U.el('button', {
-        class: 'btn-secondary btn-sm', style: { width: '100%', 'margin-top': '8px' },
-        on: { click: () => { top100Depth += 35; window.BBGM_MAIN.refresh(); } },
-      }, 'Show More'));
-    }
+
   }
 
   // ---- Overview tab: the scout's read, mock draft / recap, history ----------
@@ -474,40 +490,39 @@ window.BBGM_UI_DRAFT = (function () {
     return true;
   }
 
-  function filterBar(state, rerender) {
-    const bar = U.el('div', { style: { display: 'flex', gap: '6px', 'flex-wrap': 'wrap', 'margin-bottom': '8px' } });
-    const mkBtn = (label, active, onClick) => U.el('button', {
-      class: active ? 'btn-primary btn-sm' : 'btn-secondary btn-sm',
-      style: { padding: '4px 10px' },
-      on: { click: onClick },
-    }, label);
-    for (const f of POS_FILTERS) {
-      bar.appendChild(mkBtn(f.label, posFilter === f.key, () => { posFilter = f.key; rerender(); }));
-    }
-    const spacer = U.el('span', { style: { width: '8px' } });
-    bar.appendChild(spacer);
-    for (const f of BG_FILTERS) {
-      bar.appendChild(mkBtn(f.label, bgFilter === f.key, () => { bgFilter = f.key; rerender(); }));
-    }
-    return bar;
+  function filterBar(rerender) {
+    const filter = (label, options, current, apply) => {
+      const select = U.el('select', { 'aria-label': label, on: { change: e => {
+        apply(e.target.value);
+        boardPage = 0;
+        rerender();
+      } } });
+      for (const f of options) {
+        select.appendChild(U.el('option', { value: f.key }, f.key === 'ALL' ? label : f.label));
+      }
+      select.value = current;
+      return select;
+    };
+    return U.el('div', { class: 'market-filters' }, [
+      filter('All positions', POS_FILTERS, posFilter, value => { posFilter = value; }),
+      filter('All schools', BG_FILTERS, bgFilter, value => { bgFilter = value; }),
+    ]);
   }
 
-  // pickMode: rows get a Draft action (user on the clock).
   function renderBigBoard(container, state, opts) {
     const draft = state.draft;
-    // In the room the list needs its own header; on the Big Board tab the
-    // tab label already says it.
-    if (opts.pickMode) {
-      container.appendChild(U.el('div', { class: 'section-header' }, [
-        U.el('h3', {}, 'Available Prospects'),
-      ]));
+    // Keep the page when scouting a player. Start at the pinned names
+    // when the draft opens or another club makes a selection.
+    const turn = draft.year + '/' + draft.phase + '/' + draft.picks.length;
+    if (boardTurn !== turn) {
+      boardTurn = turn;
+      boardPage = 0;
     }
-    const wrap = U.el('div');
+    const wrap = U.el('div', { class: 'draft-board' });
     container.appendChild(wrap);
-
     const rerender = () => {
       U.clearChildren(wrap);
-      wrap.appendChild(filterBar(state, rerender));
+      wrap.appendChild(filterBar(rerender));
 
       const boardIds = opts.pickMode ? DRAFT().availableBoard(state) : draft.board;
       const targets = new Set(draft.userBoard || []);
@@ -516,25 +531,20 @@ window.BBGM_UI_DRAFT = (function () {
         ? boardIds.filter((id) => targets.has(id)).concat(boardIds.filter((id) => !targets.has(id)))
         : boardIds;
 
-      const list = U.el('div', { class: 'roster-list' });
-      let shown = 0;
-      for (let i = 0; i < ordered.length && shown < boardDepth; i++) {
-        const p = draft.prospects[ordered[i]];
-        if (!p || !matchesFilters(p)) continue;
-        shown++;
+      const matches = ordered.map(id => draft.prospects[id]).filter(p => p && matchesFilters(p));
+      const visible = U.pageRows(wrap, matches, 10, 'Prospect range', boardPage, next => {
+        boardPage = next;
+        rerender();
+      });
+      const list = U.el('div', { class: 'roster-list compact-roster' });
+      for (const p of visible) {
         const rank = draft.board.indexOf(p.id) + 1;
         list.appendChild(prospectRow(state, p, rank, targets.has(p.id), opts));
       }
-      if (!shown) {
+      if (!visible.length) {
         list.appendChild(U.el('div', { class: 'empty-state' }, 'No prospects match those filters.'));
       }
       wrap.appendChild(list);
-      if (shown >= boardDepth) {
-        wrap.appendChild(U.el('button', {
-          class: 'btn-secondary btn-sm', style: { width: '100%', 'margin-top': '6px' },
-          on: { click: () => { boardDepth += 50; rerender(); } },
-        }, 'Show More'));
-      }
     };
     rerender();
   }
@@ -738,6 +748,7 @@ window.BBGM_UI_DRAFT = (function () {
   }
 
   function afterUserPick(state, p) {
+    window.scrollTo(0, 0);
     U.showToast(`With the pick, you select ${p.name} (${p.primaryPosition}).`, 'success', 4000);
     window.BBGM_MAIN.refresh();
   }
@@ -774,8 +785,7 @@ window.BBGM_UI_DRAFT = (function () {
     // On-the-clock strip (20.10 top strip). The pick reads like the game
     // clock on a scorebug: amber, mono, all caps (0.43.0).
     const strip = U.el('div', {
-      class: 'card',
-      style: isUser ? { border: '1px solid var(--chrome-primary, var(--accent, #58a6ff))' } : {},
+      class: isUser ? 'card draft-clock on-clock' : 'card draft-clock',
     });
     strip.appendChild(U.el('div', {
       class: 'num',
@@ -849,11 +859,31 @@ window.BBGM_UI_DRAFT = (function () {
     }
     container.appendChild(strip);
 
-    // Live tracker (13.9): the last picks, newest first.
-    if (draft.picks.length) {
-      container.appendChild(U.el('div', { class: 'section-header' }, [
-        U.el('h3', {}, 'Live Tracker'),
-      ]));
+    const mine = draft.picks.filter(pk => pk.teamId === state.meta.userTeamId);
+    U.sections(container, 'Draft room', [
+      ['board', 'Available'], ['tracker', 'Live Tracker'], ['mine', 'Your Picks (' + mine.length + ')'],
+    ], 'board', (panel, key) => {
+      if (key === 'board') {
+        renderBigBoard(panel, state, { pickMode: true });
+        return;
+      }
+      if (key === 'mine') {
+        if (!mine.length) {
+          panel.appendChild(U.el('p', { class: 'empty-state' }, 'Your first pick is still ahead.'));
+          return;
+        }
+        const card = U.el('div', { class: 'card', style: { padding: '8px 12px' } });
+        for (const pk of mine) {
+          card.appendChild(U.el('p', { style: { 'font-size': '13px', margin: '4px 0' } },
+            `R${pk.round} (#${pk.overall}): ${pk.name} — ${pk.pos}, ${pk.school}`));
+        }
+        panel.appendChild(card);
+        return;
+      }
+      if (!draft.picks.length) {
+        panel.appendChild(U.el('p', { class: 'empty-state' }, 'No picks yet.'));
+        return;
+      }
       const list = U.el('div', { class: 'news-list' });
       for (const pk of draft.picks.slice(-10).reverse()) {
         const t = teamOf(state, pk.teamId);
@@ -863,24 +893,8 @@ window.BBGM_UI_DRAFT = (function () {
           `${t ? t.abbr : '?'} select <strong>${pk.name}</strong>, ${pk.pos}, ${pk.school}.` }));
         list.appendChild(item);
       }
-      container.appendChild(list);
-    }
-
-    // My picks so far.
-    const mine = draft.picks.filter((pk) => pk.teamId === state.meta.userTeamId);
-    if (mine.length) {
-      container.appendChild(U.el('div', { class: 'section-header' }, [
-        U.el('h3', {}, 'Your Picks'),
-      ]));
-      const card = U.el('div', { class: 'card', style: { padding: '8px 12px' } });
-      for (const pk of mine) {
-        card.appendChild(U.el('p', { style: { 'font-size': '13px', margin: '4px 0' } },
-          `R${pk.round} (#${pk.overall}): ${pk.name} — ${pk.pos}, ${pk.school}`));
-      }
-      container.appendChild(card);
-    }
-
-    renderBigBoard(container, state, { pickMode: true });
+      panel.appendChild(list);
+    });
   }
 
   // ---- Post-draft recap (13.9) --------------------------------------------------
@@ -1053,20 +1067,10 @@ window.BBGM_UI_DRAFT = (function () {
     container.appendChild(card);
   }
 
-  function intlBudgetLine(state) {
-    const intl = state.intl;
-    const b = intl.budgets[state.meta.userTeamId] || { pool: 0, spent: 0, restricted: false };
-    // Standing top-tier offers count as committed money in the display.
-    let committed = 0;
-    for (const pid in intl.userOffers || {}) committed += intl.userOffers[pid];
-    const remaining = Math.round((b.pool - b.spent - committed) * 100) / 100;
-    return { b, committed, remaining };
-  }
-
   function renderIntlBudgetCard(container, state) {
     const intl = state.intl;
     const today = state.meta.currentDate;
-    const { b, committed, remaining } = intlBudgetLine(state);
+    const { b, committed, remaining } = INTL().poolRoom(state, state.meta.userTeamId);
     const card = U.el('div', { class: 'card' });
     card.appendChild(U.el('div', { class: 'card-title' }, `${intl.year} International Class`));
     const daysOut = Math.max(0, D.diffDays(today, D.fromYMD(intl.year, 1, 15)));
@@ -1084,7 +1088,7 @@ window.BBGM_UI_DRAFT = (function () {
     // ordinary small budget unless it's named.
     const prev = (state.intlLedger || {})[state.meta.userTeamId];
     if (prev && prev.penaltyMul) {
-      const overPct = prev.pool > 0 ? Math.round(((prev.spent - prev.pool) / prev.pool) * 100) : 0;
+      const overPct = prev.pool > 0 ? Math.round(((prev.spent - prev.pool) / prev.pool) * 10000) / 100 : 0;
       card.appendChild(U.el('p', { style: { 'font-size': '12px', color: 'var(--danger, #f85149)', 'font-weight': '600' } },
         `Overspend penalty active: last class ran ${overPct}% over pool — ` +
         `this class's allotment was ${prev.penaltyMul === 0.5 ? 'HALVED' : 'cut 15%'} by the league office.`));
@@ -1094,7 +1098,7 @@ window.BBGM_UI_DRAFT = (function () {
         'Signing restrictions in effect: nothing over $300K this window (overspend penalty).'));
     } else if (over) {
       card.appendChild(U.el('p', { class: 'muted', style: { 'font-size': '11px' } },
-        'Going over the pool draws league penalties: fines, reduced future pools, and at 30%+ a two-year signing restriction.'));
+        'More than 5% over cuts the next pool by 15%. More than 15% over halves it. The league blocks signings beyond 30% over.'));
     }
     // Targeted looks (0.23.0): the department's travel budget for closer
     // reads on unscouted names — spent from any "??" prospect's card.
@@ -1407,10 +1411,7 @@ window.BBGM_UI_DRAFT = (function () {
             onClick: () => {
               // v2.18.0: standing offers are committed money — the sum of
               // every offer out can't exceed what's left in the pool.
-              const bud = intl.budgets[state.meta.userTeamId] || { pool: 0, spent: 0 };
-              let others = 0;
-              for (const pid in intl.userOffers || {}) if (pid !== p.id) others += intl.userOffers[pid];
-              const room = Math.round((bud.pool - bud.spent - others) * 100) / 100;
+              const room = INTL().poolRoom(state, state.meta.userTeamId, p.id).remaining;
               if (amt(mul) > room + 1e-9) {
                 U.showToast(`Only $${Math.max(0, room).toFixed(2)}M of pool money is uncommitted — withdraw an offer first.`, 'warning', 5000);
                 return true;
@@ -1465,7 +1466,7 @@ window.BBGM_UI_DRAFT = (function () {
       from: `${ut.ownerPerson || ut.ownerName} (Owner)`,
       subject: 'About that international budget…',
       body: `You ran ${pen.overPct}% over the pool. The league office is ` +
-            `${pen.overPct > 15 ? 'HALVING' : 'trimming'} next class's allotment` +
+            `${pen.penaltyMul === 0.5 ? 'HALVING' : 'trimming'} next class's allotment` +
             (pen.restrictedYears ? `, and we're under signing restrictions for ${pen.restrictedYears} classes` : '') +
             `. I'll assume the kid is worth it.`,
     });
@@ -1578,9 +1579,9 @@ window.BBGM_UI_DRAFT = (function () {
       `${recap.signedCount} of 100 prospects signed league-wide. ` +
       `You spent $${recap.userSpent.toFixed(2)}M of your $${recap.userPool.toFixed(1)}M pool` +
       (myPen
-        ? ` — OVER by ${myPen.overPct}%: next class's pool ${myPen.overPct > 15 ? 'HALVED' : 'cut 15%'}` +
+        ? ` — OVER by ${myPen.overPct}%: next class's pool ${(myPen.penaltyMul === 0.5 || myPen.overPct > 15) ? 'HALVED' : 'cut 15%'}` +
           (myPen.restrictedYears ? ` + ${myPen.restrictedYears}-class signing restrictions` : '') + '.'
-        : recap.userSpent > recap.userPool ? ' — over pool; league penalties apply.' : '.')));
+        : recap.userSpent > recap.userPool ? ' — within the 5% warning band.' : '.')));
     container.appendChild(card);
 
     if (recap.userSignings.length) {

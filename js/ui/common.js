@@ -33,6 +33,50 @@ window.BBGM_UI = (function () {
     return e;
   }
 
+  // Keep the controls mounted for keyboard focus. Only build the visible list.
+  function sections(container, label, choices, selected, draw) {
+    const bar = el('div', { class: 'section-picker', role: 'group', 'aria-label': label });
+    const panel = el('div');
+    function select(key) {
+      for (const button of bar.children) {
+        button.setAttribute('aria-pressed', String(button.dataset.key === key));
+      }
+      clearChildren(panel);
+      draw(panel, key);
+    }
+    for (const [key, title] of choices) {
+      bar.appendChild(el('button', {
+        data: { key }, on: { click: () => select(key) },
+      }, title));
+    }
+    container.appendChild(bar);
+    container.appendChild(panel);
+    select(choices.some(([key]) => key === selected) ? selected : choices[0][0]);
+  }
+
+  // Keep the page local to the view and clamp when a list shrinks.
+  function pageRows(container, rows, size, label, requested, go) {
+    const pages = Math.ceil(rows.length / size);
+    if (pages <= 1) return rows;
+    const page = Math.min(requested, pages - 1);
+    const select = el('select', { 'aria-label': label,
+      on: { change: e => go(Number(e.target.value)) } });
+    for (let i = 0; i < pages; i++) {
+      select.appendChild(el('option', { value: String(i) },
+        `${1 + i * size}–${Math.min(rows.length, (i + 1) * size)} of ${rows.length}`));
+    }
+    select.value = String(page);
+    const step = (delta, label) => {
+      const button = el('button', { class: 'btn-secondary btn-sm',
+        on: { click: () => go(page + delta) } }, label);
+      button.disabled = page + delta < 0 || page + delta >= pages;
+      return button;
+    };
+    container.appendChild(el('div', { class: 'range-picker' },
+      [step(-1, 'Prev'), select, step(1, 'Next')]));
+    return rows.slice(page * size, (page + 1) * size);
+  }
+
   function clearChildren(node) {
     while (node.firstChild) node.removeChild(node.firstChild);
   }
@@ -222,11 +266,11 @@ window.BBGM_UI = (function () {
 
   // ---- "Night Game" broadcast package helpers (0.42.0) ---------------------
 
-  // Key the app chrome (header topline, nav active, tabs, chips) to the
+  // Key the app chrome (header topline and team chips) to the
   // user's franchise. Contrast guard: a near-black identity would vanish
   // against the --night chrome and a near-white one would blow out the
   // amber/chalk text around it, so we fall through primary → secondary →
-  // the neutral accent red. Values land on <html> so every CSS rule
+  // the default teal. Values land on <html> so every CSS rule
   // using var(--chrome-*, var(--accent*)) re-keys at once.
   function setChromeTeam(team) {
     const root = document.documentElement;
@@ -316,7 +360,7 @@ window.BBGM_UI = (function () {
   }
 
   return {
-    el, clearChildren, teamCap, posBadge, gradeFor, gradeClass,
+    el, sections, pageRows, clearChildren, teamCap, posBadge, gradeFor, gradeClass,
     fmtMoney, showToast, showModal, closeModal, lockScroll, unlockScroll, ratingDisplay,
     showProgress, hideProgress, teamColorVars, gameLabel,
     leagueName, divisionLabel, compareTeamsByDivision,

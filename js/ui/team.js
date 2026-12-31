@@ -47,7 +47,7 @@ window.BBGM_UI_TEAM = (function () {
     for (const t of tabDefs) {
       const btn = U.el('button', {
         class: `tab${activeTab === t.key ? ' active' : ''}`,
-        on: { click: () => { activeTab = t.key; render(container, state); } }
+        on: { click: () => { activeTab = t.key; window.scrollTo(0, 0); render(container, state); } }
       }, t.label);
       tabs.appendChild(btn);
     }
@@ -239,9 +239,52 @@ window.BBGM_UI_TEAM = (function () {
 
   // ------- Roster tab -------
 
+  let showRatings = false;
+  let lineupSide = 'lineupRH';
+  let farmLevel = 'AAA';
+
   function renderRoster(container, state, team) {
     const players = state.players;
     const roster = team.roster.map((id) => players[id]).filter(Boolean);
+
+    // Short roster (release, or an unresolved IL call-up): offer a direct
+    // fill-up — the Minors tab's promote is swap-based and needs 26.
+    if (roster.length < 26) {
+      container.appendChild(U.el('button', {
+        class: 'btn-primary', style: { width: '100%', 'margin-bottom': '12px' },
+        on: { click: () => showCallUpFill(state, team) },
+      }, `Call Up a Player (${roster.length}/26)`));
+    }
+
+    // Roster summary
+    const card = U.el('details', { class: 'club-details' });
+    card.appendChild(U.el('summary', {}, `Roster Summary · ${roster.length}/26`));
+    const ul = U.el('div', { class: 'inset-list', style: { 'border': 'none' } });
+    const pCount = roster.filter((p) => p.isPitcher).length;
+    const hCount = roster.filter((p) => !p.isPitcher).length;
+    ul.appendChild(insetRow('26-Man Roster', `${roster.length} / 26`));
+    ul.appendChild(insetRow('Pitchers', `${pCount}`));
+    ul.appendChild(insetRow('Position Players', `${hCount}`));
+    ul.appendChild(insetRow('Payroll',
+      `$${window.BBGM_FA.computePayroll(team, players).toFixed(1)}M / $${team.payrollBase}M`));
+    ul.appendChild(insetRow('Owner', team.ownerPerson
+      ? `${team.ownerPerson} (${team.ownerName})` : team.ownerName));
+    ul.appendChild(insetRow('General Manager',
+      team.id === state.meta.userTeamId ? 'You' : (team.gmName || '—')));
+    ul.appendChild(insetRow('Ballpark', team.ballpark.name));
+    card.appendChild(ul);
+    const tools = U.el('div', { class: 'roster-tools' });
+    const toggle = U.el('button', {
+      'aria-pressed': String(showRatings),
+      on: { click: () => {
+        showRatings = !showRatings;
+        list.classList.toggle('compact-roster', !showRatings);
+        toggle.setAttribute('aria-pressed', String(showRatings));
+      }},
+    }, 'Ratings');
+    tools.appendChild(toggle);
+    tools.appendChild(card);
+    container.appendChild(tools);
 
     // Filter chips
     const chips = U.el('div', { class: 'filter-bar' });
@@ -265,36 +308,11 @@ window.BBGM_UI_TEAM = (function () {
     }
     container.appendChild(chips);
 
-    let players_filtered;
-    if (filter === 'pitchers') players_filtered = roster.filter((p) => p.isPitcher);
-    else if (filter === 'hitters') players_filtered = roster.filter((p) => !p.isPitcher);
-    else if (filter === 'starters') players_filtered = roster.filter((p) => p.primaryPosition === 'SP');
-    else if (filter === 'bullpen') players_filtered = roster.filter((p) => p.primaryPosition === 'RP' || p.primaryPosition === 'CP');
-    else players_filtered = roster.slice();
-
-    // Sort: position order around the diamond (0.25.2) — C through DH,
-    // then the staff SP/RP/CP; best overall first within a position.
-    players_filtered.sort((a, b) => {
-      const pa = POS_SORT[a.primaryPosition] != null ? POS_SORT[a.primaryPosition] : 12;
-      const pb = POS_SORT[b.primaryPosition] != null ? POS_SORT[b.primaryPosition] : 12;
-      if (pa !== pb) return pa - pb;
-      const oa = a.isPitcher ? overallPitcher(a) : overallHitter(a);
-      const ob = b.isPitcher ? overallPitcher(b) : overallHitter(b);
-      return ob - oa;
-    });
-
-    const list = U.el('div', { class: 'roster-list' });
-    const year = state.meta.currentDate.year;
-    for (const p of players_filtered) {
-      list.appendChild(playerRow(p, state, year));
-    }
-    container.appendChild(list);
-
     // Injured list (bible 11.5): players on IL are off the 26-man; their
     // call-up cover holds the spot until activation.
     const ilPlayers = (team.il || []).map((id) => players[id]).filter(Boolean);
     if (ilPlayers.length) {
-      container.appendChild(U.el('div', { class: 'card-title', style: { 'margin-top': '16px' } },
+      container.appendChild(U.el('div', { class: 'card-title', style: { 'margin-bottom': '6px' } },
         `Injured List (${ilPlayers.length})`));
       const ilList = U.el('div', { class: 'roster-list' });
       for (const p of ilPlayers) {
@@ -315,33 +333,31 @@ window.BBGM_UI_TEAM = (function () {
       container.appendChild(ilList);
     }
 
-    // Short roster (release, or an unresolved IL call-up): offer a direct
-    // fill-up — the Minors tab's promote is swap-based and needs 26.
-    if (roster.length < 26) {
-      container.appendChild(U.el('button', {
-        class: 'btn-primary', style: { width: '100%', 'margin-top': '12px' },
-        on: { click: () => showCallUpFill(state, team) },
-      }, `Call Up a Player (${roster.length}/26)`));
-    }
+    let players_filtered;
+    if (filter === 'pitchers') players_filtered = roster.filter((p) => p.isPitcher);
+    else if (filter === 'hitters') players_filtered = roster.filter((p) => !p.isPitcher);
+    else if (filter === 'starters') players_filtered = roster.filter((p) => p.primaryPosition === 'SP');
+    else if (filter === 'bullpen') players_filtered = roster.filter((p) => p.primaryPosition === 'RP' || p.primaryPosition === 'CP');
+    else players_filtered = roster.slice();
 
-    // Roster summary
-    const card = U.el('div', { class: 'card', style: { 'margin-top': '16px' } });
-    card.appendChild(U.el('div', { class: 'card-title' }, 'Roster Summary'));
-    const ul = U.el('div', { class: 'inset-list', style: { 'border': 'none' } });
-    const pCount = roster.filter((p) => p.isPitcher).length;
-    const hCount = roster.filter((p) => !p.isPitcher).length;
-    ul.appendChild(insetRow('26-Man Roster', `${roster.length} / 26`));
-    ul.appendChild(insetRow('Pitchers', `${pCount}`));
-    ul.appendChild(insetRow('Position Players', `${hCount}`));
-    ul.appendChild(insetRow('Payroll',
-      `$${window.BBGM_FA.computePayroll(team, players).toFixed(1)}M / $${team.payrollBase}M`));
-    ul.appendChild(insetRow('Owner', team.ownerPerson
-      ? `${team.ownerPerson} (${team.ownerName})` : team.ownerName));
-    ul.appendChild(insetRow('General Manager',
-      team.id === state.meta.userTeamId ? 'You' : (team.gmName || '—')));
-    ul.appendChild(insetRow('Ballpark', team.ballpark.name));
-    card.appendChild(ul);
-    container.appendChild(card);
+    // Sort: position order around the diamond (0.25.2) — C through DH,
+    // then the staff SP/RP/CP; best overall first within a position.
+    players_filtered.sort((a, b) => {
+      const pa = POS_SORT[a.primaryPosition] != null ? POS_SORT[a.primaryPosition] : 12;
+      const pb = POS_SORT[b.primaryPosition] != null ? POS_SORT[b.primaryPosition] : 12;
+      if (pa !== pb) return pa - pb;
+      const oa = a.isPitcher ? overallPitcher(a) : overallHitter(a);
+      const ob = b.isPitcher ? overallPitcher(b) : overallHitter(b);
+      return ob - oa;
+    });
+
+    const list = U.el('div', { class: 'roster-list' });
+    const year = state.meta.currentDate.year;
+    if (!showRatings) list.classList.add('compact-roster');
+    for (const p of players_filtered) {
+      list.appendChild(playerRow(p, state, year));
+    }
+    container.appendChild(list);
   }
 
   // ------- Roster actions: release / waive (0.21.0) -------
@@ -386,12 +402,12 @@ window.BBGM_UI_TEAM = (function () {
       U.showModal({
         title: `${p.name} refuses the assignment`,
         body: `${sv} years of big-league service give him the right to say no to the minors — ` +
-              `and he's saying no. If he doesn't fit the roster, the move is to designate him ` +
-              `for assignment: the wire gets him for 2 days, and if nobody claims the contract ` +
-              `he becomes a free agent on your dime.`,
+              `and he's saying no. ` + (state.meta.offseasonPhase
+                ? 'You can release him directly this winter.'
+                : 'You can designate him for assignment. He becomes a free agent if no club claims him in two days.'),
         actions: [
           { label: 'Keep Him', kind: 'secondary', onClick: () => true },
-          { label: 'Designate for Assignment…', kind: 'danger', onClick: () => {
+          { label: state.meta.offseasonPhase ? 'Release…' : 'Designate for Assignment…', kind: 'danger', onClick: () => {
             setTimeout(() => confirmRelease(state, team, p, false), 0);
             return true;
           }},
@@ -503,15 +519,17 @@ window.BBGM_UI_TEAM = (function () {
     // rival clubs get 2 days to claim him and his contract, worst record
     // first. Farm releases and offseason cuts skip the wire.
     const viaWaivers = !fromMinors && !state.meta.offseasonPhase && window.BBGM_WAIVERS;
+    const closed = state.meta.offseasonPhase === 'freeAgency' && state.faMarket &&
+      state.faMarket.round >= state.faMarket.totalRounds;
+    const destination = viaWaivers
+      ? 'He goes on waivers for two days. Any club can claim his contract, worst record first. If unclaimed, he becomes a free agent.'
+      : closed ? 'He enters the free-agent pool. Winter bidding has ended.'
+        : 'He becomes a free agent immediately.';
+    const payroll = fromMinors ? 'Your active payroll stays the same.'
+      : `His $${sal.toFixed(2)}M salary leaves your payroll immediately.`;
     U.showModal({
       title: viaWaivers ? `Waive ${p.name}?` : `Release ${p.name}?`,
-      body: (viaWaivers
-        ? `He goes on waivers for 2 days — any club can claim him AND his contract ` +
-          `(worst record first). Unclaimed, he becomes a free agent` +
-          (sal >= 1 ? ` and you eat the $${sal.toFixed(1)}M on his deal` : '')
-        : `He becomes a free agent, eligible to sign anywhere` +
-          (sal >= 1 ? ` — and you eat the $${sal.toFixed(1)}M on his deal this season` : '')) +
-        `. This can't be undone.`,
+      body: `${destination} ${payroll} This can't be undone.`,
       actions: [
         { label: 'Cancel', kind: 'secondary', onClick: () => true },
         { label: viaWaivers ? 'Waive Him' : 'Release Him', kind: 'danger', onClick: () => {
@@ -572,8 +590,10 @@ window.BBGM_UI_TEAM = (function () {
   function renderLineup(container, state, team) {
     container.appendChild(managerByline(state, team));
 
-    for (const [key, label] of [['lineupRH', 'Lineup vs. RHP'], ['lineupLH', 'Lineup vs. LHP']]) {
-      container.appendChild(U.el('div', { class: 'card-title', style: { 'margin-top': '14px' } }, label));
+    U.sections(container, 'Batting order', [
+      ['lineupRH', 'Lineup vs. RHP'], ['lineupLH', 'Lineup vs. LHP'],
+    ], lineupSide, (panel, key) => {
+      lineupSide = key;
       const list = U.el('div', { class: 'roster-list' });
       team[key].forEach((spot, idx) => {
         list.appendChild(lineupRow(state, team, key, idx));
@@ -583,8 +603,8 @@ window.BBGM_UI_TEAM = (function () {
       if (team.league !== 'east') {
         list.appendChild(pitcherSpotRow(team[key].length + 1));
       }
-      container.appendChild(list);
-    }
+      panel.appendChild(list);
+    });
   }
 
   function pitcherSpotRow(orderNum) {
@@ -636,6 +656,8 @@ window.BBGM_UI_TEAM = (function () {
 
   // ------- Pitching tab (editable) -------
 
+  let pitchingView = 'rotation';
+
   function renderPitching(container, state, team) {
     const players = state.players;
     if (!team.bullpenRoles) {
@@ -644,7 +666,16 @@ window.BBGM_UI_TEAM = (function () {
 
     container.appendChild(managerByline(state, team));
 
-    container.appendChild(U.el('div', { class: 'card-title' }, 'Starting Rotation'));
+    U.sections(container, 'Pitching staff', [
+      ['rotation', 'Starting Rotation'], ['relief', 'Bullpen & Closer'],
+    ], pitchingView, (panel, key) => {
+      pitchingView = key;
+      if (key === 'rotation') renderRotation(panel, state, team, players);
+      else renderRelievers(panel, state, team, players);
+    });
+  }
+
+  function renderRotation(container, state, team, players) {
     const list = U.el('div', { class: 'roster-list' });
     team.rotation.forEach((id, idx) => {
       const p = players[id];
@@ -652,8 +683,10 @@ window.BBGM_UI_TEAM = (function () {
       list.appendChild(rotationRow(state, team, p, idx));
     });
     container.appendChild(list);
+  }
 
-    container.appendChild(U.el('div', { class: 'card-title', style: { 'margin-top': '20px' } }, 'Closer'));
+  function renderRelievers(container, state, team, players) {
+    container.appendChild(U.el('div', { class: 'card-title' }, 'Closer'));
     const closerList = U.el('div', { class: 'roster-list' });
     if (team.closer) {
       const cp = players[team.closer];
@@ -911,14 +944,19 @@ window.BBGM_UI_TEAM = (function () {
     for (const p of minors) {
       if (byLevel[p.rosterStatus]) byLevel[p.rosterStatus].push(p);
     }
-    for (const lvl of ['AAA', 'AA', 'A', 'Rookie']) {
-      if (byLevel[lvl].length === 0) continue;
-      container.appendChild(U.el('div', { class: 'card-title', style: { 'margin-top': '16px' } }, `${lvl} (${byLevel[lvl].length})`));
-      const list = U.el('div', { class: 'roster-list' });
-      byLevel[lvl].sort((a, b) => overallProspect(b) - overallProspect(a));
-      for (const p of byLevel[lvl]) list.appendChild(prospectRow(p, state, team));
-      container.appendChild(list);
+    const levels = Object.keys(byLevel).filter(lvl => byLevel[lvl].length);
+    if (!levels.length) {
+      container.appendChild(U.el('p', { class: 'empty-state' }, 'No minor league players.'));
+      return;
     }
+    U.sections(container, 'Farm level', levels.map(lvl => [lvl, lvl + ' (' + byLevel[lvl].length + ')']),
+      farmLevel, (panel, lvl) => {
+        farmLevel = lvl;
+        const list = U.el('div', { class: 'roster-list' });
+        byLevel[lvl].sort((a, b) => overallProspect(b) - overallProspect(a));
+        for (const p of byLevel[lvl]) list.appendChild(prospectRow(p, state, team));
+        panel.appendChild(list);
+      });
   }
 
   function prospectRow(p, state, team) {

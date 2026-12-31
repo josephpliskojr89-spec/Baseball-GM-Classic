@@ -1,25 +1,7 @@
 'use strict';
-const fs = require('fs'); const path = require('path'); const http = require('http');
-const ROOT = '/home/user/Baseball-GM-Classic';
-const { chromium } = require('playwright');
-function findChrome() {
-  const base = process.env.PLAYWRIGHT_BROWSERS_PATH || '/opt/pw-browsers';
-  for (const d of fs.readdirSync(base)) { if (!d.startsWith('chromium')) continue; for (const c of [path.join(base, d, 'chrome-linux', 'chrome'), path.join(base, d, 'chrome')]) if (fs.existsSync(c)) return c; }
-  return null;
-}
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
-function serve() {
-  const server = http.createServer((req, res) => {
-    const url = req.url.split('?')[0];
-    const file = path.join(ROOT, url === '/' ? 'index.html' : url.slice(1));
-    if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end('nf'); return; }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' }); res.end(fs.readFileSync(file));
-  });
-  return new Promise((r) => server.listen(0, () => r({ server, port: server.address().port })));
-}
+const { startBrowser } = require('../browser_runtime');
 async function boot() {
-  const { server, port } = await serve();
-  const browser = await chromium.launch({ executablePath: findChrome() });
+  const { browser, server, port } = await startBrowser();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push({ kind: 'pageerror', msg: String(e && e.message || e), stack: String(e && e.stack || '').split('\n').slice(0, 4).join(' / ') }));
