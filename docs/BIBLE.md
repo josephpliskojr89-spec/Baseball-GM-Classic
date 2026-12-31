@@ -8751,3 +8751,25 @@ even for teams with dark uniforms.
   expands in place. This supersedes the older Show more pool UI.
 - Winter Home shows market status and decisions first. Offseason calendar
   expands below the controls. Mandatory events retain priority.
+
+## v2.19.2 — Home, simulation, Inbox and amateur draft
+
+Home groups the upcoming opponent, venue, game number and simulation
+controls. Seven days and month end run directly. Simulate Season lives
+in Menu under Simulation Stops. Confirmation returns to Home and starts
+the run. Cancel stays in Menu. Calendar gates keep priority and the header identifies
+decisions, draft day, playoff entry, offseason entry and FA periods.
+The full-season button continues to use the existing simulation stops.
+
+The latest unread letter opens from Home. Inbox presents eight messages
+per page with All, Unread and With actions filters. Back to Inbox
+returns to the previous filter and page, clamped to remaining messages.
+Mark All Read affects the entire box. The letter's original action and
+stale-target guards still apply.
+
+The amateur Big Board and live room page ten prospects at a time.
+Filters apply before paging. The live room pins available scouting
+targets first and displays original board ranks. Available, Live Tracker
+and Your Picks share a switcher below the current pick. Returning from
+a scouting action keeps the page, while a new turn starts at the first
+page. Paging choices stay outside the save.

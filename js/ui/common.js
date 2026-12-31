@@ -54,6 +54,29 @@ window.BBGM_UI = (function () {
     select(choices.some(([key]) => key === selected) ? selected : choices[0][0]);
   }
 
+  // Keep the page local to the view and clamp when a list shrinks.
+  function pageRows(container, rows, size, label, requested, go) {
+    const pages = Math.ceil(rows.length / size);
+    if (pages <= 1) return rows;
+    const page = Math.min(requested, pages - 1);
+    const select = el('select', { 'aria-label': label,
+      on: { change: e => go(Number(e.target.value)) } });
+    for (let i = 0; i < pages; i++) {
+      select.appendChild(el('option', { value: String(i) },
+        `${1 + i * size}–${Math.min(rows.length, (i + 1) * size)} of ${rows.length}`));
+    }
+    select.value = String(page);
+    const step = (delta, label) => {
+      const button = el('button', { class: 'btn-secondary btn-sm',
+        on: { click: () => go(page + delta) } }, label);
+      button.disabled = page + delta < 0 || page + delta >= pages;
+      return button;
+    };
+    container.appendChild(el('div', { class: 'range-picker' },
+      [step(-1, 'Prev'), select, step(1, 'Next')]));
+    return rows.slice(page * size, (page + 1) * size);
+  }
+
   function clearChildren(node) {
     while (node.firstChild) node.removeChild(node.firstChild);
   }
@@ -337,7 +360,7 @@ window.BBGM_UI = (function () {
   }
 
   return {
-    el, sections, clearChildren, teamCap, posBadge, gradeFor, gradeClass,
+    el, sections, pageRows, clearChildren, teamCap, posBadge, gradeFor, gradeClass,
     fmtMoney, showToast, showModal, closeModal, lockScroll, unlockScroll, ratingDisplay,
     showProgress, hideProgress, teamColorVars, gameLabel,
     leagueName, divisionLabel, compareTeamsByDivision,

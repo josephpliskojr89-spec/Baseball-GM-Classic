@@ -1287,12 +1287,12 @@
   color: var(--text-secondary);
 }
 .desk-details summary::marker { color: var(--amber); }
-.market-filters, .market-pages, .trade-actions {
+.market-filters, .range-picker, .trade-actions {
   display: flex;
   gap: 8px;
   margin-bottom: 10px;
 }
-.market-filters > *, .market-pages select {
+.market-filters > *, .range-picker select {
   flex: 1;
   min-width: 0;
   border: 1px solid var(--border-strong);
@@ -1303,8 +1303,8 @@
   font-weight: 600;
   min-height: 42px;
 }
-.market-pages select { text-align: center; }
-.market-pages button:disabled { opacity: .5; }
+.range-picker select { text-align: center; }
+.range-picker button:disabled { opacity: .5; }
 .market-filters [aria-pressed=true], .roster-row[aria-pressed=true] {
   color: var(--amber-bright);
   box-shadow: inset 3px 0 var(--amber);
@@ -1355,3 +1355,64 @@
 @media (max-width: 360px) {
   .player-card .flat-cols .label, .player-card .flat-cols .value { font-size: 13px; }
 }
+
+/* Home game and simulation desk */
+.game-desk { padding: 12px 12px 4px; }
+.desk-matchup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.desk-matchup > div:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
+.desk-matchup strong { font-size: 15px; }
+.desk-kicker, .desk-record span {
+  display: block;
+  color: var(--amber-bright);
+  font: 600 11px/1.6 var(--font-mono);
+  text-transform: uppercase;
+}
+.desk-record { margin-left: auto; text-align: right; white-space: nowrap; }
+.desk-record span { color: var(--text-muted); }
+.desk-record strong { font-family: var(--font-mono); }
+.game-desk .home-actions .btn-secondary { background: var(--bg-elevated); }
+.game-desk .desk-links .btn-secondary {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+}
+.game-desk .desk-links .btn-secondary:active { background: var(--bg-card-hover); }
+.draft-clock { padding: 12px; }
+.draft-clock.on-clock { border-left: 3px solid var(--amber); }
+.modal-full:has(.inbox-view) { max-width: 760px; }
+.modal-full:has(.inbox-view) .modal-actions button { flex: 1; min-height: 44px; }
+.inbox-view .wire-subject { overflow-wrap: anywhere; }
+@media (max-width: 360px) {
+  .game-desk { padding-inline: 8px; }
+  .desk-matchup { gap: 6px; }
+  .desk-matchup strong { font-size: 14px; }
+  .desk-matchup .team-cap { width: 36px; height: 36px; font-size: 11px; }
+  .range-picker button { padding-inline: 8px; }
+  .range-picker select { padding-inline: 3px; }
+}
+.desk-letter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  margin-bottom: 12px;
+  width: 100%;
+  text-align: left;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+.desk-letter .wire-dot { margin: 0; }
+.desk-letter .wire-info > * {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.desk-letter strong { font-size: 13px; }
+.desk-letter:active { background: var(--bg-card-hover); }

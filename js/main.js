@@ -1573,6 +1573,14 @@ window.BBGM_MAIN = (function () {
       chip.textContent = team.abbr;
       chip.classList.add('on');
     }
+    // Match the header's action to advanceDay's calendar gates.
+    document.getElementById('btnAdvance').textContent =
+      state.pendingDecisions?.length ? 'Decisions ▶' :
+      state.meta.offseasonPhase === 'freeAgency' ? 'FA Period ▶' :
+      state.postseason?.phase === 'complete' ? 'Offseason ▶' :
+      window.BBGM_DRAFT.draftDayPending(state, state.meta.currentDate) ? 'Draft ▶' :
+      !state.postseason && D.compare(state.meta.currentDate, state.league.schedule.seasonEnd) >= 0
+        ? 'Playoffs ▶' : 'Advance Day ▶';
     // Inbox badge (0.37.0).
     const badge = document.getElementById('inboxBadge');
     if (badge) {
@@ -1584,53 +1592,72 @@ window.BBGM_MAIN = (function () {
 
   // ------- Inbox (0.37.0) -------
   // The GM's mail: owner directives, scouting reports, rival GM pitches.
-  function showInbox() {
+  function showInbox({ filter = 'all', page = 0 } = {}) {
     const state = window.BBGM_STATE.get();
     const box = state.inbox || [];
-    const body = U.el('div');
-    if (!box.length) {
-      body.appendChild(U.el('div', { class: 'empty-state' },
-        'Nothing yet. The owner, your scouts, and rival GMs will write when there\'s something worth reading.'));
-    }
-    // Wire-report list (0.44.0): unread mail carries an amber LED, the
-    // source and dateline read as a mono news slug.
-    const list = U.el('div', { class: 'wire-list' });
-    for (const m of box) {
-      const row = U.el('button', {
-        class: `wire-row${m.read ? ' read' : ''}`,
-        on: { click: () => { U.closeModal(); setTimeout(() => showInboxMessage(m.id), 0); } },
-      });
-      row.appendChild(U.el('span', { class: 'wire-dot' }));
-      const info = U.el('div', { class: 'wire-info' });
-      info.appendChild(U.el('div', { class: 'wire-subject' }, m.subject));
-      const meta = U.el('div', { class: 'wire-meta' });
-      meta.appendChild(U.el('span', { class: 'src' }, m.from));
-      meta.appendChild(U.el('span', { class: 'when' }, `• ${D.format(m.date)}`));
-      info.appendChild(meta);
-      row.appendChild(info);
-      list.appendChild(row);
-    }
-    body.appendChild(list);
+    const body = U.el('div', { class: 'inbox-view' });
+    const unread = window.BBGM_INBOX.unread(state);
+    const choices = [['all', 'All (' + box.length + ')'], ['unread', 'Unread (' + unread + ')'],
+      ['actions', 'With actions']];
+    U.sections(body, 'Mail filter', choices, filter, (panel, key) => {
+      if (key !== filter) page = 0;
+      filter = key;
+      const messages = box.filter(m => filter === 'all' ||
+        (filter === 'unread' ? !m.read : m.action || (m.about && state.players[m.about])));
+      function draw() {
+        U.clearChildren(panel);
+        if (!messages.length) {
+          panel.appendChild(U.el('div', { class: 'empty-state' }, !box.length
+            ? "Nothing yet. The owner, your scouts, and rival GMs will write when there's something worth reading."
+            : filter === 'unread' ? 'No unread mail.' : 'No messages with actions.'));
+          return;
+        }
+        const visible = U.pageRows(panel, messages, 8, 'Message range', page, next => {
+          page = next;
+          draw();
+        });
+        const list = U.el('div', { class: 'wire-list' });
+        for (const m of visible) {
+          const row = U.el('button', {
+            class: `wire-row${m.read ? ' read' : ''}`,
+            on: { click: () => { U.closeModal(); setTimeout(() => showInboxMessage(m.id, { filter, page }), 0); } },
+          });
+          row.appendChild(U.el('span', { class: 'wire-dot' }));
+          const info = U.el('div', { class: 'wire-info' });
+          info.appendChild(U.el('div', { class: 'wire-subject' }, m.subject));
+          const meta = U.el('div', { class: 'wire-meta' });
+          meta.appendChild(U.el('span', { class: 'src' }, m.from));
+          meta.appendChild(U.el('span', { class: 'when' }, `• ${D.format(m.date)}`));
+          info.appendChild(meta);
+          row.appendChild(info);
+          list.appendChild(row);
+        }
+        panel.appendChild(list);
+      }
+      draw();
+    });
     const actions = [];
     if (box.some((m) => !m.read)) {
       actions.push({ label: 'Mark All Read', kind: 'secondary', onClick: () => {
         const s = window.BBGM_STATE.get();
         window.BBGM_INBOX.markAllRead(s);
         window.BBGM_STATE.set(s);
-        updateHeader(s);
+        if (currentTab === 'home') refresh();
+        else updateHeader(s);
         return true;
       }});
     }
     actions.push({ label: 'Close', kind: 'primary', onClick: () => true });
-    U.showModal({ title: 'Inbox', body, actions });
+    U.showModal({ title: 'Inbox', body, actions, fullScreen: true });
   }
 
-  function showInboxMessage(id) {
+  function showInboxMessage(id, inboxView) {
     const state = window.BBGM_STATE.get();
     const m = window.BBGM_INBOX.markRead(state, id);
     if (!m) return;
     window.BBGM_STATE.set(state);
-    updateHeader(state);
+    if (currentTab === 'home') refresh();
+    else updateHeader(state);
     const body = U.el('div');
     body.appendChild(U.el('div', { class: 'wire-dateline' },
       `${m.from} • ${D.format(m.date)}`));
@@ -1794,7 +1821,7 @@ window.BBGM_MAIN = (function () {
       }
     }
     actions.push({ label: 'Back to Inbox', kind: 'secondary', onClick: () => {
-      setTimeout(() => showInbox(), 0);
+      setTimeout(() => showInbox(inboxView), 0);
       return true;
     }});
     actions.push({ label: 'Close', kind: 'primary', onClick: () => true });
@@ -4731,7 +4758,7 @@ window.BBGM_MAIN = (function () {
     navigate, refresh, advanceDay, simToNextEvent, simToEndOfMonth, simToSeasonEnd,
     advanceFAPeriod, advanceFAToEvent, startSeasonFlow, validateCurrentSave,
     openRule5: () => showRule5Modal(window.BBGM_STATE.get()), // v2.17.0 dashboard card
-    showPendingDecisions,
+    showPendingDecisions, showInboxMessage,
     // 0.49.1: exposed for the rival-pitch regression tests (dice-free).
     sendRivalPitch,
   };

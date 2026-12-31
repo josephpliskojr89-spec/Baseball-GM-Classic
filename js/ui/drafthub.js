@@ -18,7 +18,8 @@ window.BBGM_UI_DRAFT = (function () {
   let activeTab = 'overview';
   let posFilter = 'ALL';
   let bgFilter = 'ALL';
-  let boardDepth = 50;
+  let boardPage = 0;
+  let boardTurn = '';
 
   function teamOf(state, id) { return state.league.teams.find((t) => t.id === id); }
 
@@ -489,40 +490,39 @@ window.BBGM_UI_DRAFT = (function () {
     return true;
   }
 
-  function filterBar(state, rerender) {
-    const bar = U.el('div', { style: { display: 'flex', gap: '6px', 'flex-wrap': 'wrap', 'margin-bottom': '8px' } });
-    const mkBtn = (label, active, onClick) => U.el('button', {
-      class: active ? 'btn-primary btn-sm' : 'btn-secondary btn-sm',
-      style: { padding: '4px 10px' },
-      on: { click: onClick },
-    }, label);
-    for (const f of POS_FILTERS) {
-      bar.appendChild(mkBtn(f.label, posFilter === f.key, () => { posFilter = f.key; rerender(); }));
-    }
-    const spacer = U.el('span', { style: { width: '8px' } });
-    bar.appendChild(spacer);
-    for (const f of BG_FILTERS) {
-      bar.appendChild(mkBtn(f.label, bgFilter === f.key, () => { bgFilter = f.key; rerender(); }));
-    }
-    return bar;
+  function filterBar(rerender) {
+    const filter = (label, options, current, apply) => {
+      const select = U.el('select', { 'aria-label': label, on: { change: e => {
+        apply(e.target.value);
+        boardPage = 0;
+        rerender();
+      } } });
+      for (const f of options) {
+        select.appendChild(U.el('option', { value: f.key }, f.key === 'ALL' ? label : f.label));
+      }
+      select.value = current;
+      return select;
+    };
+    return U.el('div', { class: 'market-filters' }, [
+      filter('All positions', POS_FILTERS, posFilter, value => { posFilter = value; }),
+      filter('All schools', BG_FILTERS, bgFilter, value => { bgFilter = value; }),
+    ]);
   }
 
-  // pickMode: rows get a Draft action (user on the clock).
   function renderBigBoard(container, state, opts) {
     const draft = state.draft;
-    // In the room the list needs its own header; on the Big Board tab the
-    // tab label already says it.
-    if (opts.pickMode) {
-      container.appendChild(U.el('div', { class: 'section-header' }, [
-        U.el('h3', {}, 'Available Prospects'),
-      ]));
+    // Keep the page when scouting a player. Start at the pinned names
+    // when the draft opens or another club makes a selection.
+    const turn = draft.year + '/' + draft.phase + '/' + draft.picks.length;
+    if (boardTurn !== turn) {
+      boardTurn = turn;
+      boardPage = 0;
     }
-    const wrap = U.el('div');
+    const wrap = U.el('div', { class: 'draft-board' });
     container.appendChild(wrap);
-
     const rerender = () => {
       U.clearChildren(wrap);
-      wrap.appendChild(filterBar(state, rerender));
+      wrap.appendChild(filterBar(rerender));
 
       const boardIds = opts.pickMode ? DRAFT().availableBoard(state) : draft.board;
       const targets = new Set(draft.userBoard || []);
@@ -531,25 +531,20 @@ window.BBGM_UI_DRAFT = (function () {
         ? boardIds.filter((id) => targets.has(id)).concat(boardIds.filter((id) => !targets.has(id)))
         : boardIds;
 
-      const list = U.el('div', { class: 'roster-list' });
-      let shown = 0;
-      for (let i = 0; i < ordered.length && shown < boardDepth; i++) {
-        const p = draft.prospects[ordered[i]];
-        if (!p || !matchesFilters(p)) continue;
-        shown++;
+      const matches = ordered.map(id => draft.prospects[id]).filter(p => p && matchesFilters(p));
+      const visible = U.pageRows(wrap, matches, 10, 'Prospect range', boardPage, next => {
+        boardPage = next;
+        rerender();
+      });
+      const list = U.el('div', { class: 'roster-list compact-roster' });
+      for (const p of visible) {
         const rank = draft.board.indexOf(p.id) + 1;
         list.appendChild(prospectRow(state, p, rank, targets.has(p.id), opts));
       }
-      if (!shown) {
+      if (!visible.length) {
         list.appendChild(U.el('div', { class: 'empty-state' }, 'No prospects match those filters.'));
       }
       wrap.appendChild(list);
-      if (shown >= boardDepth) {
-        wrap.appendChild(U.el('button', {
-          class: 'btn-secondary btn-sm', style: { width: '100%', 'margin-top': '6px' },
-          on: { click: () => { boardDepth += 50; rerender(); } },
-        }, 'Show More'));
-      }
     };
     rerender();
   }
@@ -753,6 +748,7 @@ window.BBGM_UI_DRAFT = (function () {
   }
 
   function afterUserPick(state, p) {
+    window.scrollTo(0, 0);
     U.showToast(`With the pick, you select ${p.name} (${p.primaryPosition}).`, 'success', 4000);
     window.BBGM_MAIN.refresh();
   }
@@ -789,8 +785,7 @@ window.BBGM_UI_DRAFT = (function () {
     // On-the-clock strip (20.10 top strip). The pick reads like the game
     // clock on a scorebug: amber, mono, all caps (0.43.0).
     const strip = U.el('div', {
-      class: 'card',
-      style: isUser ? { border: '1px solid var(--chrome-primary, var(--accent, #58a6ff))' } : {},
+      class: isUser ? 'card draft-clock on-clock' : 'card draft-clock',
     });
     strip.appendChild(U.el('div', {
       class: 'num',
@@ -864,11 +859,31 @@ window.BBGM_UI_DRAFT = (function () {
     }
     container.appendChild(strip);
 
-    // Live tracker (13.9): the last picks, newest first.
-    if (draft.picks.length) {
-      container.appendChild(U.el('div', { class: 'section-header' }, [
-        U.el('h3', {}, 'Live Tracker'),
-      ]));
+    const mine = draft.picks.filter(pk => pk.teamId === state.meta.userTeamId);
+    U.sections(container, 'Draft room', [
+      ['board', 'Available'], ['tracker', 'Live Tracker'], ['mine', 'Your Picks (' + mine.length + ')'],
+    ], 'board', (panel, key) => {
+      if (key === 'board') {
+        renderBigBoard(panel, state, { pickMode: true });
+        return;
+      }
+      if (key === 'mine') {
+        if (!mine.length) {
+          panel.appendChild(U.el('p', { class: 'empty-state' }, 'Your first pick is still ahead.'));
+          return;
+        }
+        const card = U.el('div', { class: 'card', style: { padding: '8px 12px' } });
+        for (const pk of mine) {
+          card.appendChild(U.el('p', { style: { 'font-size': '13px', margin: '4px 0' } },
+            `R${pk.round} (#${pk.overall}): ${pk.name} — ${pk.pos}, ${pk.school}`));
+        }
+        panel.appendChild(card);
+        return;
+      }
+      if (!draft.picks.length) {
+        panel.appendChild(U.el('p', { class: 'empty-state' }, 'No picks yet.'));
+        return;
+      }
       const list = U.el('div', { class: 'news-list' });
       for (const pk of draft.picks.slice(-10).reverse()) {
         const t = teamOf(state, pk.teamId);
@@ -878,24 +893,8 @@ window.BBGM_UI_DRAFT = (function () {
           `${t ? t.abbr : '?'} select <strong>${pk.name}</strong>, ${pk.pos}, ${pk.school}.` }));
         list.appendChild(item);
       }
-      container.appendChild(list);
-    }
-
-    // My picks so far.
-    const mine = draft.picks.filter((pk) => pk.teamId === state.meta.userTeamId);
-    if (mine.length) {
-      container.appendChild(U.el('div', { class: 'section-header' }, [
-        U.el('h3', {}, 'Your Picks'),
-      ]));
-      const card = U.el('div', { class: 'card', style: { padding: '8px 12px' } });
-      for (const pk of mine) {
-        card.appendChild(U.el('p', { style: { 'font-size': '13px', margin: '4px 0' } },
-          `R${pk.round} (#${pk.overall}): ${pk.name} — ${pk.pos}, ${pk.school}`));
-      }
-      container.appendChild(card);
-    }
-
-    renderBigBoard(container, state, { pickMode: true });
+      panel.appendChild(list);
+    });
   }
 
   // ---- Post-draft recap (13.9) --------------------------------------------------

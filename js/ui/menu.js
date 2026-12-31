@@ -12,7 +12,7 @@ window.BBGM_UI_MENU = (function () {
     // Build constant is bumped with every release so the user can tell at a
     // glance which dashboard.js the browser actually loaded. Save version
     // is the save-schema version and changes only when the schema changes.
-    const BUILD = 'v2.19.1-mobile-2';
+    const BUILD = 'v2.19.2-desk-1';
     card.appendChild(U.el('div', { class: 'inset-list', style: { 'border': 'none' } }, [
       insetRow('Team', userTeam.name),
       insetRow('Date', window.BBGM_DATES.format(state.meta.currentDate)),
@@ -142,6 +142,27 @@ window.BBGM_UI_MENU = (function () {
     // hands-free behavior exactly.
     const simCard = U.el('div', { class: 'card', style: { 'margin-top': '20px' } });
     simCard.appendChild(U.el('div', { class: 'card-title' }, 'Simulation Stops'));
+    if (!state.postseason && !state.meta.offseasonPhase &&
+        window.BBGM_DATES.compare(state.meta.currentDate, state.league.schedule.seasonEnd) < 0) {
+      simCard.appendChild(U.el('button', {
+        class: 'btn-secondary', style: { width: '100%', 'margin-bottom': '12px' },
+        on: { click: () => U.showModal({
+          title: 'Simulate Season?',
+          body: 'Advance to the end of the regular season. Draft day, roster decisions and your simulation stops can pause the run.',
+          actions: [
+            { label: 'Cancel', kind: 'secondary', onClick: () => true },
+            { label: 'Simulate Season', kind: 'primary', onClick: () => {
+              // Release this dialog before the simulation can open its own.
+              setTimeout(() => {
+                window.BBGM_MAIN.navigate('home');
+                window.BBGM_MAIN.simToSeasonEnd();
+              }, 0);
+              return true;
+            } },
+          ],
+        }) },
+      }, 'Simulate Season…'));
+    }
     simCard.appendChild(U.el('p', { class: 'muted', style: { 'font-size': '12px', 'margin-bottom': '8px' } },
       'Events that pause the sim so YOU make the call instead of the AI. ' +
       'Turn one off and the front office handles it automatically.'));

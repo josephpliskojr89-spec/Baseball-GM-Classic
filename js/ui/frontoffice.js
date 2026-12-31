@@ -102,30 +102,10 @@ window.BBGM_UI_FRONTOFFICE = (function () {
 
   // Both pools use a bounded window. Clamp after signings or withdrawals.
   function marketPage(container, rows) {
-    const size = 10;
-    const pages = Math.ceil(rows.length / size);
-    faPage = Math.min(faPage, pages - 1);
-    if (pages <= 1) return rows;
-    function go(page) {
+    return U.pageRows(container, rows, 10, 'Player range', faPage, page => {
       faPage = page;
       window.BBGM_MAIN.refresh();
-    }
-    const select = U.el('select', { 'aria-label': 'Player range',
-      on: { change: e => go(Number(e.target.value)) } });
-    for (let i = 0; i < pages; i++) {
-      select.appendChild(U.el('option', { value: String(i) },
-        `${1 + i * size}–${Math.min(rows.length, (i + 1) * size)} of ${rows.length}`));
-    }
-    select.value = String(faPage);
-    const step = (delta, label) => {
-      const button = U.el('button', { class: 'btn-secondary btn-sm',
-        on: { click: () => go(faPage + delta) } }, label);
-      button.disabled = faPage + delta < 0 || faPage + delta >= pages;
-      return button;
-    };
-    container.appendChild(U.el('div', { class: 'market-pages' },
-      [step(-1, 'Prev'), select, step(1, 'Next')]));
-    return rows.slice(faPage * size, (faPage + 1) * size);
+    });
   }
 
   function renderMarket(container, state, userTeam) {

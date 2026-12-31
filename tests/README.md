@@ -176,3 +176,19 @@ discards the draft. It then moves 95 generated minor leaguers into a
 temporary free-agent pool to exercise direct paging, position filters,
 offers, withdrawals and offseason navigation. No player save is needed.
 The test uses 390 × 844 and 320 × 640 CSS pixel viewports.
+
+## v2.19.2 dashboard, inbox and amateur draft
+
+The Chromium smoke runner includes `browser_desk.js`. It uses a disposable
+franchise and a full 60-message inbox. It checks confirmation and cancel,
+mail read state, paging, return navigation, linked actions and the entire
+350-name board. After checking button dispatch it restores the real
+simulation functions and runs each from a June 29 fixture, verifying the
+June 30 draft stop. The walkthrough drafts a player, checks the user's
+picks, advances to the next turn and inspects the ten most recent picks.
+
+The season action is tested through Menu → Simulation Stops, including a
+check that Home has no season simulation button. Cancel leaves Menu open.
+The desk walkthrough also forces an IL call-up using the same
+`browser_sim_dialogs.js` handler as Opening Day. CSS uppercases dialog
+titles, so the handler matches the original title text.

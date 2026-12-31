@@ -440,3 +440,35 @@ viewport tests do not validate physical Android, iOS or installed PWAs.
 
 Local verification passed nine Node suites with seed 31337, 96 Chromium
 checks, scroll restoration and version lockstep.
+
+## v2.19.2 — Draft room, inbox and calendar controls
+
+At 390 × 844 CSS pixels, Chromium rendered the same generated Cleveland
+club, 60 synthetic letters and 350-player amateur class on 697ee54 and
+v2.19.2. Both views used the same on-clock turn after at least 10 picks.
+The board now shows ten players per page. The inbox shows eight letters
+per page with an independently scrolling body and pinned actions.
+
+| Measurement in CSS pixels | v2.19.1 | v2.19.2 |
+| --- | ---: | ---: |
+| Home document height | 844 | 844 |
+| Big Board document height | 3479 | 915 |
+| Live room document height | 4494 | 1107 |
+| First available prospect, top from viewport edge | 1319 | 514 |
+| Full inbox modal scroll height | 3443 | 844 |
+
+The regular-season shortcut now lives in Menu under Simulation Stops.
+Tests check both Cancel and confirmation, then run week, month and
+season controls from June 29 through the June 30 draft stop. The
+separate October simulation control remains on the postseason card.
+
+The full smoke suite reproduced an Opening Day test failure when an
+IL decision appeared. The browser returned the displayed uppercase
+title through innerText. A case-sensitive matcher then looked for
+Continue instead of Let the AI Decide. The test now reads textContent,
+preserves the unexpected-dialog failure and forces an IL call-up on
+every run to exercise this branch. No roster logic changed.
+
+Local results were nine passing Node suites at seed 31337, 122 passing
+Chromium checks, successful scroll restoration and version lockstep.
+Physical Android and iOS devices were not tested.
