@@ -171,6 +171,7 @@ const check = (ok, label) => { console.log((ok ? '✓ ' : '✗ ') + label); ok ?
   await require('./browser_mobile')(browser, page.url(), check);
   await require('./browser_decisions')(browser, page.url(), check);
   await require('./browser_desk')(browser, page.url(), check);
+  await require('./browser_menu')(browser, page.url(), check);
   check(pageErrors.length === 0, pageErrors.length ? `PAGE ERRORS: ${pageErrors[0]}` : 'no page errors');
 
   await browser.close();

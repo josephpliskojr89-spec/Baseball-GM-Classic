@@ -41,6 +41,7 @@ module.exports = async function storage(browser, url, check) {
     });
     check(await marker() === 'newer/initial', 'opening Continue elsewhere does not take ownership from an unchanged tab');
     await second.click('#btnMenu');
+    await second.getByRole('button', { name: 'Simulation', exact: true }).click();
     await second.getByText('IL return', { exact: true }).click();
     await second.evaluate(() => BBGM_STATE.saveNow());
     check(await marker() === 'newer/initial' && await second.locator('.modal').isVisible(),

@@ -312,7 +312,7 @@ window.BBGM_PAPER = (function () {
       return;
     }
     const serif = 'Georgia, "Times New Roman", serif';
-    const body = window.BBGM_UI.el('div', { style: { 'font-family': serif } });
+    const body = window.BBGM_UI.el('div', { class: 'paper-copy', style: { 'font-family': serif } });
     const el = window.BBGM_UI.el;
     body.appendChild(el('div', {
       style: { 'text-align': 'center', 'border-bottom': '3px double currentColor',
@@ -348,7 +348,7 @@ window.BBGM_PAPER = (function () {
         }, '• ' + item));
       }
     }
-    U().showModal({ title: '', body,
+    U().showModal({ title: '', body, fullScreen: true,
       actions: [{ label: 'Fold the Paper', kind: 'secondary', onClick: () => true }] });
   }
 

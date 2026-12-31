@@ -23,6 +23,7 @@ module.exports = async function desk(browser, url, check) {
     page.setDefaultTimeout(6000);
     const openSeason = async () => {
       await page.click('#btnMenu');
+      await page.getByRole('button', { name: 'Simulation', exact: true }).click();
       await button('Simulate Season…').click();
     };
     const date = await page.innerText('#hdrDate');

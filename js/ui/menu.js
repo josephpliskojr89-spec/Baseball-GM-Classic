@@ -3,25 +3,39 @@ window.BBGM_UI_MENU = (function () {
   const U = window.BBGM_UI;
 
   function render(container, state) {
+    // Retain the section on an in-place refresh. A fresh visit opens Save.
+    const active = container.querySelector('.menu-view [aria-pressed="true"]')?.dataset.key;
     U.clearChildren(container);
-    container.appendChild(U.el('h2', { style: { 'margin-bottom': '12px' } }, 'Menu'));
+    const view = U.el('div', { class: 'menu-view' });
+    container.appendChild(view);
+    view.appendChild(U.el('h2', {}, 'Menu'));
+    let firstDraw = true;
+    U.sections(view, 'Menu sections', [
+      ['save', 'Save'], ['sim', 'Simulation'], ['paper', 'Ledger'], ['guide', 'Guide'],
+    ], active, (panel, key) => {
+      if (!firstDraw) window.scrollTo(0, 0);
+      firstDraw = false;
+      if (key === 'sim') renderSimulation(panel, state);
+      else if (key === 'paper') renderLedger(panel, state);
+      else if (key === 'guide') renderGuide(panel);
+      else renderSave(panel, state);
+    });
+  }
 
-    const userTeam = state.league.teams.find((t) => t.id === state.meta.userTeamId);
-    const card = U.el('div', { class: 'card' });
-    card.appendChild(U.el('div', { class: 'card-title' }, 'Save'));
-    // Build constant is bumped with every release so the user can tell at a
-    // glance which dashboard.js the browser actually loaded. Save version
-    // is the save-schema version and changes only when the schema changes.
-    const BUILD = 'v2.19.2-desk-1';
-    card.appendChild(U.el('div', { class: 'inset-list', style: { 'border': 'none' } }, [
-      insetRow('Team', userTeam.name),
-      insetRow('Date', window.BBGM_DATES.format(state.meta.currentDate)),
-      insetRow('Save version', state.version || 'v0.1.0'),
-      insetRow('Build', BUILD),
-    ]));
-    container.appendChild(card);
-
-    const actions = U.el('div', { style: { display: 'flex', 'flex-direction': 'column', gap: '8px' } });
+  function renderSave(container, state) {
+    const team = state.league.teams.find(t => t.id === state.meta.userTeamId);
+    const BUILD = 'v2.19.3-menu-1';
+    const card = U.el('div', { class: 'card' }, [
+      U.el('div', { class: 'menu-club' }, [
+        U.teamCap(team),
+        U.el('div', {}, [
+          U.el('div', { class: 'desk-kicker' }, 'Current save'),
+          U.el('h3', {}, team.name),
+          U.el('span', { class: 'muted' }, window.BBGM_DATES.format(state.meta.currentDate)),
+        ]),
+      ]),
+    ]);
+    const actions = U.el('div', { class: 'save-actions' });
     actions.appendChild(U.el('button', {
       class: 'btn-secondary',
       on: { click: () => {
@@ -74,13 +88,13 @@ window.BBGM_UI_MENU = (function () {
     actions.appendChild(restoreBtn);
     window.BBGM_STATE.hasBackup().then((has) => { if (has) restoreBtn.style.display = ''; });
 
-    actions.appendChild(U.el('button', {
-      class: 'btn-secondary',
-      on: { click: () => showGuide() },
-    }, 'Game Guide'));
+    card.appendChild(actions);
+    card.appendChild(U.el('p', { class: 'menu-note' },
+      'Export a copy to keep it. Import replaces your current save and keeps one previous save for recovery.'));
+    container.appendChild(card);
 
-    actions.appendChild(U.el('button', {
-      class: 'btn-secondary',
+    const restart = U.el('button', {
+      class: 'btn-secondary menu-restart',
       on: { click: () => {
         U.showModal({
           title: 'Start a New Game?',
@@ -95,53 +109,51 @@ window.BBGM_UI_MENU = (function () {
           ],
         });
       }}
-    }, 'New Game (erase save)'));
+    }, 'New Game (erase save)');
+    container.appendChild(U.el('div', { class: 'card menu-reset' }, [
+      U.el('div', { class: 'card-title' }, 'Start over'),
+      U.el('p', { class: 'menu-note' }, 'Starting a new franchise permanently erases this save.'),
+      restart,
+    ]));
+    container.appendChild(U.el('div', { class: 'menu-version' }, [
+      U.el('span', {}, 'Save version ' + (state.version || 'v0.1.0')),
+      U.el('span', {}, 'Build ' + BUILD),
+    ]));
+  }
 
-    container.appendChild(actions);
-
-    // The NABL Ledger (0.73.0): the newsstand — latest edition plus this
-    // season's specials, readable any time between Mondays.
-    {
-      const paperCard = U.el('div', { class: 'card', style: { 'margin-top': '20px' } });
-      paperCard.appendChild(U.el('div', { class: 'card-title' }, 'The NABL Ledger'));
-      const ps = state.paper || {};
-      if (ps.current) {
-        const PAPER = window.BBGM_PAPER;
-        const rows = [];
-        const seen = new Set();
-        const entries = [ps.current].concat((ps.specials || []).slice().reverse())
-          .filter((ed) => {
-            const key = `${ed.kind}:${ed.date.year}-${ed.date.month}-${ed.date.day}`;
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return true;
-          }).slice(0, 5);
-        for (const ed of entries) {
-          rows.push(U.el('button', {
-            class: 'inset-row',
-            style: { width: '100%', 'text-align': 'left', background: 'none',
-              border: 'none', cursor: 'pointer' },
-            on: { click: () => PAPER.show(state, ed) },
-          }, [
-            U.el('span', { class: 'label' },
-              `${PAPER.KIND_LABEL[ed.kind] || 'Edition'} — ${window.BBGM_DATES.format(ed.date, 'date')}`),
-            U.el('span', { class: 'value' }, 'Read ›'),
-          ]));
-        }
-        paperCard.appendChild(U.el('div', { class: 'inset-list' }, rows));
-      } else {
-        paperCard.appendChild(U.el('p', { class: 'muted', style: { 'font-size': '12px' } },
-          'Nothing on the newsstand yet — the first edition prints Monday morning.'));
-      }
-      container.appendChild(paperCard);
+  function renderLedger(container, state) {
+    const paper = window.BBGM_PAPER;
+    const ps = state.paper || {};
+    const entries = [ps.current, ...(ps.specials || []).slice().reverse()].filter(Boolean);
+    const seen = new Set();
+    const list = U.el('div', { class: 'ledger-issues' });
+    container.appendChild(U.el('div', { class: 'ledger-name' }, 'The NABL Ledger'));
+    if (!entries.length) {
+      container.appendChild(U.el('p', { class: 'empty-state' },
+        'No editions yet. The first issue arrives Monday morning.'));
+      return;
     }
+    for (const ed of entries) {
+      const key = ed.kind + ':' + window.BBGM_DATES.format(ed.date);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.appendChild(U.el('button', {
+        class: 'ledger-issue', on: { click: () => paper.show(state, ed) },
+      }, [
+        U.el('span', { class: 'desk-kicker' },
+          (paper.KIND_LABEL[ed.kind] || 'Edition') + ' · ' + window.BBGM_DATES.format(ed.date)),
+        U.el('strong', {}, ed.headline || 'Read edition'),
+      ]));
+    }
+    container.appendChild(list);
+  }
 
-    // Simulation Stops (0.21.0): which league events halt a sim run and
-    // hand the decision to the user instead of the AI. The game is as
-    // deep as the player wants — everything off reproduces the old
-    // hands-free behavior exactly.
-    const simCard = U.el('div', { class: 'card', style: { 'margin-top': '20px' } });
-    simCard.appendChild(U.el('div', { class: 'card-title' }, 'Simulation Stops'));
+  function renderSimulation(container, state) {
+    const simCard = U.el('div', { class: 'menu-sim' });
+    const count = U.el('span', { class: 'desk-kicker', 'aria-live': 'polite' });
+    simCard.appendChild(U.el('div', { class: 'stop-heading' }, [
+      U.el('h3', {}, 'Simulation Stops'), count,
+    ]));
     if (!state.postseason && !state.meta.offseasonPhase &&
         window.BBGM_DATES.compare(state.meta.currentDate, state.league.schedule.seasonEnd) < 0) {
       simCard.appendChild(U.el('button', {
@@ -163,61 +175,46 @@ window.BBGM_UI_MENU = (function () {
         }) },
       }, 'Simulate Season…'));
     }
-    simCard.appendChild(U.el('p', { class: 'muted', style: { 'font-size': '12px', 'margin-bottom': '8px' } },
-      'Events that pause the sim so YOU make the call instead of the AI. ' +
-      'Turn one off and the front office handles it automatically.'));
+    simCard.appendChild(U.el('p', { class: 'menu-note' }, 'Turn on an event to pause the simulation when it happens.'));
     const stops = window.BBGM_STATE.simStops(state);
-    const STOP_DEFS = [
-      ['injury', 'Injury (IL move)', 'Choose the call-up when one of your players hits the IL'],
-      ['ilReturn', 'IL return', 'Choose who goes down when a player is ready to be activated'],
-      ['tradeOffer', 'Trade offers', 'Stop when a rival club sends you a proposal'],
-      ['deadline', 'Deadline heads-up', 'Stop three days before the July 31 trade deadline'],
-      ['waiverWire', 'Waiver wire', 'Stop when a claimable player (48+ OVR) is waived'],
-      ['promotion', 'Promotion push', 'Stop when a farmhand outplays a big-league roster spot'],
-      ['dayToDay', 'Day-to-day knocks', 'Stop for minor injuries with no roster move'],
-      ['inboxMail', 'New mail', 'Stop a sim run when a letter lands in your inbox'],
-      ['weeklyPaper', 'Monday paper', 'Stop each Monday morning to read The NABL Ledger'],
+    const events = [
+      ['injury', 'Injury (IL move)', 'Choose a replacement from the farm'],
+      ['ilReturn', 'IL return', 'Make room for a returning player'],
+      ['tradeOffer', 'Trade offers', 'Review a rival club’s proposal'],
+      ['deadline', 'Deadline heads-up', 'Three days before July 31'],
+      ['waiverWire', 'Waiver wire', 'Claimable player with 48+ OVR'],
+      ['promotion', 'Promotion push', 'Farmhand outplays a roster player'],
+      ['dayToDay', 'Day-to-day knocks', 'Minor injury without a roster move'],
+      ['inboxMail', 'New mail', 'A letter arrives in your inbox'],
+      ['weeklyPaper', 'Monday paper', 'The weekly Ledger arrives'],
     ];
-    const toggles = U.el('div', { class: 'inset-list', style: { border: 'none' } });
-    for (const [key, label, desc] of STOP_DEFS) {
-      const on = !!stops[key];
+    const list = U.el('div', { class: 'inset-list' });
+    const updateCount = () => {
+      count.textContent = events.filter(([key]) => stops[key]).length + ' of ' + events.length + ' on';
+    };
+    for (const [key, label, desc] of events) {
       const row = U.el('button', {
-        class: 'inset-row',
-        style: { width: '100%', 'text-align': 'left', background: 'none', border: 'none', cursor: 'pointer' },
+        class: 'stop-row', role: 'switch', 'aria-checked': String(!!stops[key]),
+        'aria-label': label, 'aria-describedby': 'stop-' + key,
         on: { click: () => {
-          window.BBGM_STATE.setSimStop(state, key, !on);
+          stops[key] = !stops[key];
+          window.BBGM_STATE.setSimStop(state, key, stops[key]);
           window.BBGM_STATE.set(state);
-          window.BBGM_MAIN.refresh();
+          row.setAttribute('aria-checked', String(stops[key]));
+          updateCount();
         }},
-      });
-      const left = U.el('div', { style: { flex: '1', 'min-width': '0' } });
-      left.appendChild(U.el('div', { class: 'label', style: { 'font-weight': '600' } }, label));
-      left.appendChild(U.el('div', { class: 'muted', style: { 'font-size': '11px' } }, desc));
-      row.appendChild(left);
-      row.appendChild(U.el('span', {
-        class: 'value',
-        style: {
-          'font-weight': '700', 'margin-left': '10px', 'white-space': 'nowrap',
-          color: on ? 'var(--success, #3fb950)' : 'var(--text-muted, #a3adbf)',
-        },
-      }, on ? 'STOPS ●' : 'AI ○'));
-      toggles.appendChild(row);
+      }, [
+        U.el('span', {}, [
+          U.el('strong', {}, label),
+          U.el('span', { class: 'muted', id: 'stop-' + key }, desc),
+        ]),
+        U.el('span', { class: 'stop-switch', 'aria-hidden': 'true' }),
+      ]);
+      list.appendChild(row);
     }
-    simCard.appendChild(toggles);
+    updateCount();
+    simCard.appendChild(list);
     container.appendChild(simCard);
-
-    container.appendChild(U.el('div', { class: 'card', style: { 'margin-top': '20px' } }, [
-      U.el('div', { class: 'card-title' }, 'About'),
-      U.el('p', {}, 'Baseball GM Classic — a single-player baseball franchise sim.'),
-      U.el('p', { style: { 'margin-top': '6px' } }, 'Modern framework, classic baseball.'),
-    ]));
-  }
-
-  function insetRow(label, value) {
-    const r = U.el('div', { class: 'inset-row' });
-    r.appendChild(U.el('span', { class: 'label' }, label));
-    r.appendChild(U.el('span', { class: 'value' }, value));
-    return r;
   }
 
   // ---- Game Guide (0.56.0) --------------------------------------------------
@@ -273,22 +270,29 @@ window.BBGM_UI_MENU = (function () {
     ]],
   ];
 
-  function showGuide() {
-    const body = U.el('div');
-    body.appendChild(U.el('p', { class: 'muted', style: { 'font-size': '12px', 'margin-bottom': '10px' } },
-      'How the world works, in broad strokes. The fine machinery stays under the hood — finding its edges is the game.'));
-    for (const [title, paras] of GUIDE) {
-      body.appendChild(U.el('div', { class: 'card-title', style: { 'margin-top': '14px' } }, title));
-      for (const t of paras) {
-        body.appendChild(U.el('p', { style: { 'font-size': '13px', margin: '6px 0', 'line-height': '1.5' } }, t));
-      }
-    }
-    U.showModal({
-      title: 'Game Guide',
-      body,
-      fullScreen: true,
-      actions: [{ label: 'Close', kind: 'primary', onClick: () => true }],
+  function renderGuide(container) {
+    const topics = U.el('div', { class: 'guide-topics' });
+    container.appendChild(U.el('h3', { class: 'card-title' }, 'Game Guide'));
+    GUIDE.forEach(([title, paragraphs], i) => {
+      topics.appendChild(U.el('button', {
+        class: 'guide-topic', 'aria-label': title,
+        on: { click: () => U.showModal({
+          title,
+          body: U.el('div', { class: 'guide-copy' }, paragraphs.map(text => U.el('p', {}, text))),
+          fullScreen: true,
+          actions: [{ label: 'Back to Guide', kind: 'primary', onClick: () => true }],
+        }) },
+      }, [
+        U.el('span', { class: 'desk-kicker' }, String(i + 1).padStart(2, '0')),
+        U.el('strong', {}, title),
+      ]));
     });
+    container.appendChild(topics);
+    container.appendChild(U.el('details', { class: 'desk-details' }, [
+      U.el('summary', {}, 'About Baseball GM Classic'),
+      U.el('p', {}, 'Baseball GM Classic — a single-player baseball franchise sim.'),
+      U.el('p', {}, 'Modern framework, classic baseball.'),
+    ]));
   }
 
   return { render };

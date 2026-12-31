@@ -8773,3 +8773,20 @@ targets first and displays original board ranks. Available, Live Tracker
 and Your Picks share a switcher below the current pick. Returning from
 a scouting action keeps the page, while a new turn starts at the first
 page. Paging choices stay outside the save.
+
+## v2.19.3 Menu
+
+Menu opens on Save with the current club and date. Export and Import
+share a card with Restore Previous Save, which appears when a backup
+exists. Start over keeps its own warning and confirmation. An in-place
+refresh preserves the selected section. Changing sections scrolls to
+the top, and leaving Menu and returning opens Save again.
+
+Menu → Simulation holds the confirmed regular-season Simulate Season
+action and nine switches. The enabled count reflects this franchise's
+existing simulation preferences. The engine and save format are unchanged.
+
+Ledger lists the current issue followed by retained specials, newest
+first. A special that is also current appears once. Guide opens one of
+twelve topics at a time. Both readers keep their exit action available
+while the article scrolls.

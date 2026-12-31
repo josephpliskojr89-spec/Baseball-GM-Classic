@@ -472,3 +472,24 @@ every run to exercise this branch. No roster logic changed.
 Local results were nine passing Node suites at seed 31337, 122 passing
 Chromium checks, successful scroll restoration and version lockstep.
 Physical Android and iOS devices were not tested.
+
+## v2.19.3 Menu
+
+In Chromium at 390 × 844, the same generated Cleveland save with a
+preseason issue produced a 1,673 px Menu in v2.19.2. The Monday paper
+control began at roughly 1,346 px and the Guide body was 2,955 px tall.
+In v2.19.3 each of the four sections fit the 844 px viewport with this
+fixture. Monday paper began at 692 px in Simulation. Larger archives
+and smaller screens can still scroll.
+
+The old five-row limit hid the oldest retained special when a weekly
+edition was current. The new list exposes all six and deduplicates a
+current special by kind and date. At 320 × 640, scrolling to the last
+switch and opening Guide initially left the top of the section above
+the viewport. A section change now resets window scroll. Both cases
+have permanent coverage in browser_menu.js.
+
+All nine Node suites passed at seed 31337. Chromium passed 137 checks
+including 15 Menu checks, with no uncaught page errors. Scroll locking
+and restoration and version lockstep passed. No physical Android or
+iOS device was tested.

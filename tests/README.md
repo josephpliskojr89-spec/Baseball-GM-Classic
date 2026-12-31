@@ -192,3 +192,15 @@ check that Home has no season simulation button. Cancel leaves Menu open.
 The desk walkthrough also forces an IL call-up using the same
 `browser_sim_dialogs.js` handler as Opening Day. CSS uppercases dialog
 titles, so the handler matches the original title text.
+
+## v2.19.3 Menu
+
+The smoke command runs `browser_menu.js` in an isolated Chromium context.
+It checks the Save landing screen, restart cancellation, switch count and
+persistence across reload, all twelve Guide articles, and opening a
+Ledger special. A fixture with a weekly paper and five specials guards
+against hiding the oldest issue. Layout checks cover 390 × 844 and
+320 × 640, including switching sections after scrolling. The recovery
+walkthrough still exercises Restore Previous Save directly from Menu.
+The desk and storage walkthroughs now open Simulation to reach the
+season confirmation and IL return switch.
