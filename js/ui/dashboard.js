@@ -253,7 +253,7 @@ window.BBGM_UI_DASHBOARD = (function () {
   }
 
   function renderOffseasonCard(state, team) {
-    const card = U.el('div', { class: 'card' });
+    const card = U.el('div', { class: 'card winter-card' });
     const market = state.faMarket || { round: 0, totalRounds: 8, entries: [], userOffers: [] };
     const year = (state.arb && state.arb.year) || state.meta.currentDate.year;
     card.appendChild(U.el('div', { class: 'card-title' },
@@ -298,11 +298,13 @@ window.BBGM_UI_DASHBOARD = (function () {
       `period ${market.round}/${market.totalRounds} • ${unsigned} unsigned`,
       () => window.BBGM_MAIN.navigate('gm', { tab: 'freeagents' })));
     cal.appendChild(calRow('○', 'Spring training', 'position battles resolve at Opening Day'));
-    card.appendChild(cal);
+    const calendar = U.el('details', { class: 'desk-details' }, [
+      U.el('summary', {}, 'Offseason calendar'), cal,
+    ]);
 
     const payroll = window.BBGM_FA.computePayroll(team, window.BBGM_STATE.get().players);
     card.appendChild(U.el('p', { style: { 'font-size': '13px', 'margin-bottom': '10px' } },
-      `${unsigned} free agents on the market • ${market.userOffers.length} offer${market.userOffers.length !== 1 ? 's' : ''} out • ` +
+      `Period ${market.round}/${market.totalRounds} • ${unsigned} available • ${market.userOffers.length} offer${market.userOffers.length !== 1 ? 's' : ''} out • ` +
       `payroll $${payroll.toFixed(1)}M of $${team.payrollBase}M`));
 
     if (arb && tendered > 0) {
@@ -322,7 +324,7 @@ window.BBGM_UI_DASHBOARD = (function () {
       class: 'btn-primary btn-sm', style: { width: '100%', 'margin-bottom': '8px' },
       on: { click: () => window.BBGM_MAIN.advanceFAToEvent() },
     }, 'Sim to Next Event ▶▶'));
-    const grid = U.el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } });
+    const grid = U.el('div', { class: 'winter-actions' });
     grid.appendChild(U.el('button', {
       class: 'btn-secondary btn-sm', style: { flex: '1 1 calc(50% - 4px)' },
       on: { click: () => window.BBGM_MAIN.advanceFAPeriod() },
@@ -348,6 +350,7 @@ window.BBGM_UI_DASHBOARD = (function () {
       }},
     }, 'Finish Offseason & Start Season'));
     card.appendChild(grid);
+    card.appendChild(calendar);
     return card;
   }
 

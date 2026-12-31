@@ -407,3 +407,36 @@ Local verification passed all nine Node suites with seed 31337,
 79 Chromium checks, the modal scroll restoration test and version
 lockstep. The successful smoke rerun did not encounter the intermittent
 dialog, so that specific branch remains unconfirmed in this run.
+
+## v2.19.1 — Front-office usability and market coverage
+
+In 31e6a14 the winter market used `open.slice(0, 80)`. With a synthetic
+95-player market the unfiltered board ended at player 80 with no next
+page. A position filter could expose some omitted players. Both markets
+now filter before paging. Browser QA reached the last entry, met its
+ask, checked the standing offer, withdrew it and reached the final
+in-season page.
+
+The same generated Cleveland franchise ran in separate Chromium contexts
+at 390 × 844. Measurements are document heights in CSS pixels. The
+winter fixture used November 25 and 95 released players. Selected groups
+and collapsed panels change which content is visible on entry.
+
+| Default view | v2.19.0 | v2.19.1 |
+| --- | ---: | ---: |
+| Trade targets | 4005 | 1893 |
+| Your offer | 4290 | 1961 |
+| Winter market | 5494 | 1003 |
+| Winter Home | 1067 | 919 |
+
+Propose Trade moved from y=4132 to y=718 and stays above the nav.
+One Period moved from y=563 to y=338. The sampled player profile fit
+both versions. The new Ratings tab also gives a direct path to grades
+when season stats and history make the profile longer.
+
+The mobile test covers selection and review and discards its proposal.
+It does not exercise a negotiated signing or finalize a trade. Chromium
+viewport tests do not validate physical Android, iOS or installed PWAs.
+
+Local verification passed nine Node suites with seed 31337, 96 Chromium
+checks, scroll restoration and version lockstep.

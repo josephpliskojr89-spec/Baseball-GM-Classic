@@ -243,11 +243,11 @@ window.BBGM_UI = (function () {
 
   // ---- "Night Game" broadcast package helpers (0.42.0) ---------------------
 
-  // Key the app chrome (header topline, nav active, tabs, chips) to the
+  // Key the app chrome (header topline and team chips) to the
   // user's franchise. Contrast guard: a near-black identity would vanish
   // against the --night chrome and a near-white one would blow out the
   // amber/chalk text around it, so we fall through primary → secondary →
-  // the neutral accent red. Values land on <html> so every CSS rule
+  // the default teal. Values land on <html> so every CSS rule
   // using var(--chrome-*, var(--accent*)) re-keys at once.
   function setChromeTeam(team) {
     const root = document.documentElement;

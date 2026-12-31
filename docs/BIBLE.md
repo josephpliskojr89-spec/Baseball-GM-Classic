@@ -8729,3 +8729,25 @@ the card still returns to the same point in the list.
   keeps each prospect's original league-wide rank.
 - Section choices live in the UI session. No save schema, evaluation,
   transaction or simulation rules change.
+
+## v2.19.1 — Player cards and front office
+
+The dark broadcast theme uses navy surfaces, teal primary buttons, amber
+navigation indicators and red destructive actions. Team colors remain on
+club and player headers. Active navigation and team-need text stay legible
+even for teams with dark uniforms.
+
+- The player card separates Profile, Ratings, Stats, File and Awards.
+  The profile previews scouted grades before season stats are available.
+  The Ratings tab uses the same scouting report, including its uncertainty,
+  and holds the Scout's Book. Tabs stick inside the scrolling card.
+- Each side of a trade has Roster, Minors and Selected lists. The
+  action bar stays above bottom navigation. Cash and pool adjustments
+  expand separately from Deal at a Glance. The same transaction and
+  confirmation rules apply.
+- Winter and in-season free agents use ten-player pages with a direct
+  range picker. Position filtering precedes pagination. My offers opens
+  the winter shortlist with offered terms and asking prices. Team needs
+  expands in place. This supersedes the older Show more pool UI.
+- Winter Home shows market status and decisions first. Offseason calendar
+  expands below the controls. Mandatory events retain priority.

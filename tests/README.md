@@ -167,3 +167,12 @@ section controls and sticky navigation, and checks horizontal fit at
 Opening Day notices through Continue and IL call-ups through Let the AI
 Decide. A simulation error or a dialog without the expected action fails
 the run. Keep running `node tests/scroll_lock_check.js` separately.
+
+## v2.19.1 player and front-office checks
+
+The smoke runner includes `browser_decisions.js`. A new mobile context
+opens a player card, builds both sides of a trade, reviews cash and
+discards the draft. It then moves 95 generated minor leaguers into a
+temporary free-agent pool to exercise direct paging, position filters,
+offers, withdrawals and offseason navigation. No player save is needed.
+The test uses 390 × 844 and 320 × 640 CSS pixel viewports.

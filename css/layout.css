@@ -106,7 +106,7 @@
 }
 
 .hdr-menu-btn.active {
-  color: var(--accent);
+  color: var(--amber);
 }
 
 .hdr-menu-btn:active {
@@ -230,7 +230,7 @@
 }
 
 .nav-btn.active {
-  color: var(--chrome-primary, var(--accent));
+  color: var(--amber-bright);
 }
 
 /* The broadcast "selected segment" tick. */
@@ -241,7 +241,7 @@
   left: 20%;
   right: 20%;
   height: 2px;
-  background: var(--chrome-primary, var(--accent));
+  background: var(--amber);
 }
 
 .nav-btn:active {

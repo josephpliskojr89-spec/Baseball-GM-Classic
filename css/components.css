@@ -48,8 +48,8 @@
   border-radius: var(--radius-sm);
 }
 
-.btn-danger {
-  background: var(--danger);
+.btn-primary.btn-danger {
+  background: #ae3545;
   color: white;
 }
 
@@ -421,7 +421,7 @@
 .tab.active {
   background: var(--bg-card);
   color: var(--text-primary);
-  box-shadow: inset 0 -2px 0 var(--chrome-primary, var(--accent));
+  box-shadow: inset 0 -2px 0 var(--amber);
 }
 
 /* UX pass (2.18.1): five-tab bars (Front Office, Draft Hub) ran the
@@ -1239,7 +1239,7 @@
 .section-picker button[aria-pressed=true], .roster-tools button[aria-pressed=true] {
   color: var(--text-primary);
   background: var(--bg-elevated);
-  box-shadow: inset 0 -3px var(--accent);
+  box-shadow: inset 0 -3px var(--amber);
   border-radius: var(--radius-md);
 }
 .roster-tools { display: block; }
@@ -1265,4 +1265,93 @@
   padding: 6px 8px;
   gap: 4px;
   grid-template-columns: 1fr 8% 8% 13% 14% 14%;
+}
+
+/* Keep franchise colors on the scorebug and player header. Selected
+   controls must also read against navy when the club wears dark colors. */
+.tab.active { color: var(--amber-bright); }
+
+.desk-details {
+  margin-bottom: 10px;
+  padding-inline: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+}
+.desk-details[open] { padding-bottom: 10px; }
+.desk-details summary {
+  cursor: pointer;
+  padding-block: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.desk-details summary::marker { color: var(--amber); }
+.market-filters, .market-pages, .trade-actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.market-filters > *, .market-pages select {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  padding: 6px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 42px;
+}
+.market-pages select { text-align: center; }
+.market-pages button:disabled { opacity: .5; }
+.market-filters [aria-pressed=true], .roster-row[aria-pressed=true] {
+  color: var(--amber-bright);
+  box-shadow: inset 3px 0 var(--amber);
+  background: var(--amber-soft);
+}
+.trade-actions {
+  position: sticky;
+  bottom: calc(var(--bottom-nav-h) + var(--safe-bottom));
+  z-index: 9;
+  background: var(--bg-base);
+  padding: 8px 0;
+  margin: 0;
+  border-top: 1px solid var(--border-strong);
+}
+.trade-actions button { padding-inline: 6px; font-size: 13px; }
+.winter-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.winter-actions button:last-child { grid-column: 1 / -1; }
+.winter-card .desk-details { margin: 0; background: var(--bg-elevated); }
+.winter-card button { min-height: 42px; }
+.player-card > .tabs {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.player-card > .tabs .tab { min-height: 40px; }
+.modal-full:has(.player-card) .modal-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.modal-full:has(.player-card) .modal-actions button { min-height: 42px; padding-inline: 4px; }
+.modal-full:has(.player-card) .modal-actions button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+@media (max-width: 375px) {
+  .modal-full:has(.player-card) { padding-inline: 10px; }
+  .player-card > .tabs .tab { padding-inline: 1px; letter-spacing: 0; font-size: 11px; }
+}
+.offer-line { color: var(--amber-bright); font-size: 12px; font-weight: 600; }
+.player-card .player-profile-header { padding-block: 12px; margin-bottom: 10px; }
+.player-card .flat-title { margin-top: 12px; }
+.player-card div.flat-row { padding-block: 6px; }
+.player-card .flat-cols { column-gap: 16px; }
+.player-card .flat-cols .flat-row { gap: 4px; }
+.player-card .flat-row .value { text-align: right; }
+@media (max-width: 360px) {
+  .player-card .flat-cols .label, .player-card .flat-cols .value { font-size: 13px; }
 }
